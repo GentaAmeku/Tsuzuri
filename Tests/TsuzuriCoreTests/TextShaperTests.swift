@@ -88,6 +88,28 @@ struct TermReplacerTests {
         #expect(replacer.replace("Github と githubx") == "GitHub と githubx")
     }
 
+    @Test("「.」でつながった語の一部は置き換えない")
+    func latinInsideDottedWord() {
+        let replacer = TermReplacer(entries: [
+            entry("JavaScript", from: ["js"]),
+            entry("Next.js", from: ["next"])
+        ])
+        #expect(replacer.replace("Next.js と index.js を開く") == "Next.js と index.js を開く")
+        #expect(replacer.replace("next.config を開く") == "next.config を開く")
+    }
+
+    @Test("文末の「.」があっても、語そのものは置き換える")
+    func latinBeforeSentencePeriod() {
+        let replacer = TermReplacer(entries: [entry("JavaScript", from: ["js"])])
+        #expect(replacer.replace("js. と js、js で書く") == "JavaScript. と JavaScript、JavaScript で書く")
+    }
+
+    @Test("置き換え元そのものが「.」を含むときは当てる")
+    func latinFromWithDot() {
+        let replacer = TermReplacer(entries: [entry("Next.js", from: ["next.js"])])
+        #expect(replacer.replace("next.js を開く") == "Next.js を開く")
+    }
+
     @Test("長い置き換え元を先に当て、中の短い語は二重に直さない")
     func longestFirst() {
         #expect(replacer.replace("クロードとクロードコード") == "ClaudeとClaude Code")

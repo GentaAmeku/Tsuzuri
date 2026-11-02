@@ -4,7 +4,7 @@ import Foundation
 /// 置き換える境目は置き換え元の字の種類で決める(設計書「置き換えの境目は、字の種類で決める」)
 ///
 /// - カタカナだけ: 前後の字がカタカナや長音でないときだけ。中黒「・」や空白で区切られていても当てる
-/// - 英字: 前後が英数字でないときだけ。大文字小文字は区別しない
+/// - 英字: 前後が英数字でなく、「.」を挟んで英数字が続いてもいないときだけ(Next.js の js は置き換えない)。大文字小文字は区別しない
 /// - 英字とカタカナが混ざったもの(B テスト・グラフ QL): 端の字の種類ごとに、上の2つの境目で当てる。字の間の空白・中黒は問わない
 /// - 漢字・ひらがなを含むもの: 置き換えに使わない(同音異義語はヒントだけに使う)
 public struct TermReplacer: Sendable {
@@ -52,7 +52,7 @@ public struct TermReplacer: Sendable {
             source = "(?<![\\p{Katakana}ー])" + body + "(?![\\p{Katakana}ー])"
         case .latin:
             let body = from.split(separator: " ").map { NSRegularExpression.escapedPattern(for: String($0)) }.joined(separator: " ?")
-            source = "(?<![A-Za-z0-9])" + body + "(?![A-Za-z0-9])"
+            source = latinBefore + body + latinAfter
         case .mixed:
             let body = letters.map { NSRegularExpression.escapedPattern(for: String($0)) }.joined(separator: "[・ ]?")
             source = boundary(before: letters.first!) + body + boundary(after: letters.last!)
@@ -62,13 +62,17 @@ public struct TermReplacer: Sendable {
         return try? NSRegularExpression(pattern: source, options: [.caseInsensitive])
     }
 
-    /// 端の字の種類で決める境目。カタカナならカタカナと長音、英数字なら英数字が隣にないこと
+    /// 英字の境目。「.」を挟んで英数字が続くときは同じ語の途中とみなす(Next.js・next.config)。文末の「.」は語を続けない
+    static let latinBefore = "(?<![A-Za-z0-9])(?<![A-Za-z0-9]\\.)"
+    static let latinAfter = "(?![A-Za-z0-9])(?!\\.[A-Za-z0-9])"
+
+    /// 端の字の種類で決める境目。カタカナならカタカナと長音が隣にないこと。英数字なら英字の境目
     static func boundary(before first: Character) -> String {
-        first.isKatakana ? "(?<![\\p{Katakana}ー])" : "(?<![A-Za-z0-9])"
+        first.isKatakana ? "(?<![\\p{Katakana}ー])" : latinBefore
     }
 
     static func boundary(after last: Character) -> String {
-        last.isKatakana ? "(?![\\p{Katakana}ー])" : "(?![A-Za-z0-9])"
+        last.isKatakana ? "(?![\\p{Katakana}ー])" : latinAfter
     }
 
     /// 重なる当たりは長いものを先に採り、1回で置き換える(置き換えた後の文字を、別の語がもう一度直さないように)
