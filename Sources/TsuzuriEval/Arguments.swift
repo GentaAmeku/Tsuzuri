@@ -25,6 +25,7 @@ enum Mic: String, ExpressibleByArgument, CaseIterable {
 enum Engine: String, ExpressibleByArgument, CaseIterable {
     case soniox
     case whisperkit
+    case haas
     case appleDictation = "apple-dictation"
     case appleSpeech = "apple-speech"
 

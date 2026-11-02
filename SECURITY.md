@@ -6,7 +6,8 @@ Tsuzuri is a Mac app you build, sign and run yourself. There is no server and no
 
 - **Microphone.** Recording starts when you press the recording key and stops when you stop it. It does not start while macOS has secure input on (a password field, for example). When the key turns out to be part of a shortcut such as ⌘C, the moment of audio already captured is thrown away without being sent or saved.
 - **Accessibility.** Used for three things: a `CGEventTap` that looks at key codes to see the recording key, Esc and Return (it never reads characters or stores what you type); reading the role of the focused element to decide whether there is a text field to paste into; and posting ⌘V and Return.
-- **Network.** In Soniox mode, audio is streamed to `wss://stt-rt.soniox.com` while you record, with the dictionary words chosen as hints. In on-device mode, nothing leaves the Mac. The models are downloaded only when you run `swift run tsuzuri-eval fetch-model`, from Hugging Face over HTTPS.
+- **Network.** In Soniox mode, audio is streamed to `wss://stt-rt.soniox.com` while you record, with the dictionary words chosen as hints. In on-device mode, nothing leaves the Mac. The models are downloaded only when you run `swift run tsuzuri-eval fetch-model` (or `speech pull` for the optional Haas-ja), from Hugging Face over HTTPS.
+- **speech.cpp (optional).** If you choose Haas-ja as the on-device recognizer, Tsuzuri starts `speech worker`, a separate program you install yourself, from `~/.local/bin`, `/opt/homebrew/bin` or `/usr/local/bin`, and passes it the audio and the dictionary words over a pipe. It gets the model as a file path, so it fetches nothing, and it makes no network requests. It runs as your account outside the app's hardened runtime, and `Package.resolved` does not pin it: you choose its version.
 - **Keychain.** The Soniox API key is a generic password in your login keychain (service `Tsuzuri.Soniox`). It is sent only in the `Authorization` header of the Soniox connection and is never written to a file or a log.
 - **Files.** `~/Library/Application Support/Tsuzuri` holds the dictionary, the candidates (with up to 20 characters around each word), the last 100 texts and, unless you turn it off, the last 7 days of audio. They are plain files, readable only by your account (and encrypted at rest if FileVault is on); the app does not encrypt them itself.
 
@@ -17,6 +18,7 @@ Tsuzuri is a Mac app you build, sign and run yourself. There is no server and no
 - **Hardened runtime, one entitlement.** The build script signs the app with the hardened runtime and only `com.apple.security.device.audio-input`, so other code cannot be injected into it to borrow its permissions. It is not sandboxed: synthetic key events and Accessibility are not available to sandboxed apps.
 - **No debug entry points in the release build.** The launch arguments used to check the screens (`--render-hud` and others) exist only in debug builds.
 - **Pinned dependencies.** `Package.resolved` pins every Swift package to a revision, and CI pins its GitHub Action to a commit and runs with read-only permissions.
+- **The worker gets little.** `speech worker` starts with only `HOME` in its environment, its log is discarded, and it stops when you switch back to WhisperKit or quit the app.
 - **Suggestions are only suggestions.** The on-device model that proposes dictionary words reads your own pasted text, and nothing it says is acted on until you add it in the candidate window.
 
 ## Reporting a vulnerability

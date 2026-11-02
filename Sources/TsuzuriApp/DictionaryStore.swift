@@ -55,6 +55,11 @@ final class DictionaryStore {
         HintSelector.select(entries: dictionary.entries, usage: usage, now: now)
     }
 
+    /// 語のヒントに渡す語を、上位から順に辞書の語のまま返す(Haas-ja には読みも渡すため)
+    func hintEntries(now: Date = Date()) -> [DictionaryEntry] {
+        hintTerms(now: now).compactMap { term in dictionary.entries.first { $0.surface == term } }
+    }
+
     /// 辞書に足した日時(足した順に並べるため)。最初の辞書の語には無い
     func addedAt(_ surface: String) -> Date? {
         usage[surface]?.addedAt

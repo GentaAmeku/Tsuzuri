@@ -93,6 +93,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
+        // Mac 内の認識を順に切り替えて録音を文字にし、結果と待ち時間を書いて終わる(--simulate-local <録音の WAV> <認識> [<認識>…])。
+        // 切り替えの間に10秒待つので、その間に speech worker を止めて、読み込み直すかを見られる
+        if let index = CommandLine.arguments.firstIndex(of: "--simulate-local"), index + 2 < CommandLine.arguments.count {
+            let url = URL(filePath: CommandLine.arguments[index + 1])
+            let choices = CommandLine.arguments[(index + 2)...].compactMap(LocalEngineChoice.init(rawValue:))
+            Task { [controller] in
+                let samples = (try? AudioFile.readSamples(from: url)) ?? []
+                let recognizer = LocalRecognizer(choice: choices[0])
+                for choice in choices {
+                    recognizer.use(choice)
+                    let started = Date()
+                    do {
+                        let text = try await recognizer.transcribe(samples, hints: controller.dictionary.hintEntries())
+                        print(String(format: "%@ %.2f秒: %d字", choice.rawValue, Date().timeIntervalSince(started), text.count))
+                    } catch {
+                        print("\(choice.rawValue) 失敗: \(error)")
+                    }
+                    print("状態: \(recognizer.stateDescription)")
+                    try? await Task.sleep(for: .seconds(10))
+                }
+                exit(0)
+            }
+            return
+        }
         // 辞書の窓を写し取って終わる(--render-dictionary <フォルダ>)
         if let index = CommandLine.arguments.firstIndex(of: "--render-dictionary"), index + 1 < CommandLine.arguments.count {
             let directory = URL(filePath: CommandLine.arguments[index + 1], directoryHint: .isDirectory)

@@ -5,9 +5,10 @@
 - 副作用の無い処理は `TsuzuriCore` に置き、日本語の例でテストを付ける(swift-testing。テスト名は日本語)。OS や外部とのやり取りは `TsuzuriEngines`、評価の読み書きは `TsuzuriEvalKit`
 - 検証は `swift build` と `swift test`。`Tools/Qwen3Eval` は別のパッケージなので、触ったらそこで `swift build`
 - アプリの外部ライブラリは、Mac 内の認識の WhisperKit(段階2から)と KeyboardShortcuts(⌃⌥⌘V のため段階1から。登録画面は段階4)だけ。足すときは理由を設計書に書く
+- Mac 内の認識は WhisperKit(既定)と Haas-ja から選べる(2026-11-03)。Haas-ja はライブラリではなく、別に入れた speech.cpp の `speech worker` を別のプロセスとして呼ぶ。worker の仕様(protocol)が上がったら `SpeechWorkerProtocol` を直す
 - Soniox の API キーはキーチェーン(サービス名 `Tsuzuri.Soniox`)に置く。キーをファイル・ログ・会話に出さない
 - 録音(`eval/recordings/`)は本人の声なので git に入れない。評価の文に取引先の名前を入れない
-- モデルの取得(WhisperKit・Qwen3-ASR・Apple の認識)は数百MB〜数GB になる。ディスクの空きが少ないので、本人に確認してから行う。置き場所は `~/Library/Caches/Tsuzuri/models`
+- モデルの取得(WhisperKit・Qwen3-ASR・Haas-ja・Apple の認識)は数百MB〜数GB になる。ディスクの空きが少ないので、本人に確認してから行う。置き場所は `~/Library/Caches/Tsuzuri/models`(Haas-ja だけ speech.cpp の `~/Library/Caches/speech.cpp/models`)
 - コミットメッセージは日本語で書く
 - README は英語(`README.md`)と日本語(`README.ja.md`)の2つで、中身をそろえる。載せるのはアプリの魅力・使い方・入れ方だけ(仕組みや測った結果の説明は載せない。本人の指示)。画像は `docs/images/`。開発の手順と評価の CLI の使い方は `docs/development.ja.md`
 - 入れ方は AI Handout Studio と同じゲームブック: `SETUP.md`・`SETUP.ja.md`(節の番号をそろえる)、`scripts/doctor.sh`(状態を調べて次の節を返す。zsh と macOS の道具だけで書き、何も書き換えない)、スキル `.agents/skills/tsuzuri-setup`(`.claude/skills` から symlink)。入れ方・権限・設定の項目を変えたら、この3つを合わせて直す。アプリは権限の状態を `setup-status.json` に書き、doctor がそれを読む

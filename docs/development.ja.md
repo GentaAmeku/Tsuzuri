@@ -26,6 +26,7 @@ Tsuzuri を作るときの手順と、評価用の CLI(`tsuzuri-eval`)の使い�
    ```bash
    swift run tsuzuri-eval run --engine soniox
    swift run tsuzuri-eval run --engine whisperkit --allow-download
+   swift run tsuzuri-eval run --engine haas
    swift run tsuzuri-eval run --engine apple-dictation --allow-download
    swift run tsuzuri-eval run --engine apple-speech --allow-download
    ```
@@ -75,7 +76,8 @@ scripts/build-app-bundle.sh --install
 
 | メニュー | すること |
 | --- | --- |
-| Mac 内だけで認識する | Soniox を使わず WhisperKit で認識する。Soniox が失敗したときは、自動で5分間 Mac 内に切り替わる |
+| Mac 内だけで認識する | Soniox を使わず Mac 内で認識する。Soniox が失敗したときは、自動で5分間 Mac 内に切り替わる |
+| Mac 内の認識 | 貼る文字を作る認識を WhisperKit(既定)か Haas-ja から選ぶ。設定の窓でも選べる。Haas-ja は別に入れた speech.cpp の `speech worker` を別のプロセスとして呼ぶ。入れ方は SETUP の節6。動作の確かめは `.build/debug/TsuzuriApp --simulate-local <録音の WAV> haas whisperkit` |
 | 直前の録音を認識し直す | 残した音声を Soniox か Mac 内でもう一度文字にして貼る |
 | 辞書の候補(N件)… | 貼った文から挙げた候補を、入れるか捨てるか選ぶ。表記の案と入れ方(置き換える・ヒントだけ)は窓で直せる。捨てた組・入れた組は二度出さない |
 | 辞書を編集… | 辞書を表で直す。「読みを提案」で、置き換え元にするカタカナの読みの候補を出す |
@@ -102,8 +104,8 @@ swift build && .build/debug/TsuzuriApp --render-hud /tmp/tsuzuri-hud
 
 | 場所 | 中身 |
 | --- | --- |
-| `Sources/TsuzuriCore` | 副作用の無い処理(文字誤り率・用語正答率・集計・右⌘の状態・履歴・整える規則・置き換え・ヒントの選び方・候補の拾い方と除き方・候補の貯め方・Mac 内に渡す長い録音の区切り方)。テストの中心 |
-| `Sources/TsuzuriEngines` | Soniox(話しながら送る接続)・WhisperKit・Apple の認識・Apple Foundation Models(読みの提案・候補の洗い出し)・マイク・キーチェーン・音声ファイル |
+| `Sources/TsuzuriCore` | 副作用の無い処理(文字誤り率・用語正答率・集計・右⌘の状態・履歴・整える規則・置き換え・ヒントの選び方・候補の拾い方と除き方・候補の貯め方・Mac 内に渡す長い録音の区切り方・`speech worker` とやり取りする形)。テストの中心 |
+| `Sources/TsuzuriEngines` | Soniox(話しながら送る接続)・WhisperKit・Haas-ja(`speech worker` の起動とやり取り)・Apple の認識・Apple Foundation Models(読みの提案・候補の洗い出し)・マイク・キーチェーン・音声ファイル |
 | `Sources/TsuzuriApp` | メニューバーのアプリ(右⌘の検知・録音中の表示・貼り付け・設定・履歴・辞書の窓・候補の窓) |
 | `Sources/TsuzuriEvalKit` | 評価セットと結果の読み書き |
 | `Sources/TsuzuriEval` | 評価用の CLI(`tsuzuri-eval`) |

@@ -15,6 +15,7 @@ DOMAIN=work.ameku.Tsuzuri
 SUPPORT="$HOME/Library/Application Support/Tsuzuri"
 MODELS="$HOME/Library/Caches/Tsuzuri/models"
 WHISPER_MODEL=large-v3-v20240930_626MB
+HAAS_MODEL=Haas-616M-ja-v1.0-Q8_0.gguf
 
 mode=checklist
 lang=""
@@ -85,10 +86,12 @@ else
   add recognizer missing 5 "choose Soniox or on-device only"
 fi
 
-# 6. Mac 内のモデル。Mac 内だけで使うなら WhisperKit は欠かせない
+# 6. Mac 内のモデル。Mac 内だけで使うなら WhisperKit は欠かせない(Haas-ja を選んでいれば要らない)
 whisper_dir=$(find "$MODELS" -maxdepth 5 -type d -name "*$WHISPER_MODEL" -print -quit 2>/dev/null)
 if [[ -n $whisper_dir ]] && ls -d "$whisper_dir"/*.mlmodelc >/dev/null 2>&1 && [[ -d $MODELS/models/openai/whisper-large-v3 ]]; then
   add whisperkit-model ok 6 "$WHISPER_MODEL"
+elif [[ $(pref localEngine) == haas ]]; then
+  add whisperkit-model skipped 6 "not needed while Haas-ja is chosen"
 elif [[ $(pref setupWhisperModel) == declined && $(pref localOnly) != 1 ]]; then
   add whisperkit-model skipped 6 "declined (no on-device fallback)"
 else
@@ -100,6 +103,21 @@ elif [[ $(pref setupAppleModel) == declined ]]; then
   add apple-model skipped 6 "declined (no live captions on-device)"
 else
   add apple-model missing 6 "Apple's Japanese model is not installed"
+fi
+
+# Haas-ja は任意。本人がメニューか設定で選んだときだけ確かめる
+if [[ $(pref localEngine) == haas ]]; then
+  speech_bin=""
+  for candidate in "$HOME/.local/bin/speech" /opt/homebrew/bin/speech /usr/local/bin/speech; do
+    if [[ -x $candidate ]]; then speech_bin=$candidate; break; fi
+  done
+  if [[ -z $speech_bin ]]; then
+    add haas-model missing 6 "Haas-ja is chosen, but speech.cpp is not installed"
+  elif [[ -z $(find "$HOME/Library/Caches/speech.cpp/models" -name "$HAAS_MODEL" -print -quit 2>/dev/null) ]]; then
+    add haas-model missing 6 "Haas-ja is chosen, but its model is not downloaded"
+  else
+    add haas-model ok 6 "$HAAS_MODEL"
+  fi
 fi
 
 # 7. 権限。アプリが setup-status.json に書いた状態を読む

@@ -12,7 +12,7 @@ final class AppStore {
         didSet { UserDefaults.standard.set(keepAudio, forKey: Self.keepAudioKey) }
     }
 
-    /// Soniox を使わず、Mac 内(WhisperKit)だけで認識するか(メニューの手動の切り替え)
+    /// Soniox を使わず、Mac 内だけで認識するか(メニューの手動の切り替え)
     var localOnly: Bool {
         didSet { UserDefaults.standard.set(localOnly, forKey: Self.localOnlyKey) }
     }
@@ -27,7 +27,12 @@ final class AppStore {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(hotkeySettings), forKey: Self.hotkeySettingsKey) }
     }
 
-    /// Mac 内で認識するときも、Apple の認識で話している途中の文字を出す(貼る文字は WhisperKit で作る。既定は入)
+    /// Mac 内で貼る文字を作る認識(既定は WhisperKit)
+    var localEngine: LocalEngineChoice {
+        didSet { UserDefaults.standard.set(localEngine.rawValue, forKey: Self.localEngineKey) }
+    }
+
+    /// Mac 内で認識するときも、Apple の認識で話している途中の文字を出す(貼る文字は選んだ認識で作る。既定は入)
     var localLivePreview: Bool {
         didSet { UserDefaults.standard.set(localLivePreview, forKey: Self.localLivePreviewKey) }
     }
@@ -50,6 +55,7 @@ final class AppStore {
     private static let hotkeySettingsKey = "hotkeySettings"
     private static let hudThemeKey = "hudTheme"
     private static let localLivePreviewKey = "localLivePreview"
+    private static let localEngineKey = "localEngine"
 
     init() {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -60,6 +66,7 @@ final class AppStore {
         hotkeySettings = UserDefaults.standard.data(forKey: Self.hotkeySettingsKey)
             .flatMap { try? JSONDecoder().decode(HotkeySettings.self, from: $0) } ?? HotkeySettings()
         hudTheme = UserDefaults.standard.string(forKey: Self.hudThemeKey).flatMap(HUDTheme.init(rawValue:)) ?? .blueWhite
+        localEngine = UserDefaults.standard.string(forKey: Self.localEngineKey).flatMap(LocalEngineChoice.init(rawValue:)) ?? .whisperKit
         localLivePreview = UserDefaults.standard.object(forKey: Self.localLivePreviewKey) as? Bool ?? true
         keepAudio = UserDefaults.standard.object(forKey: Self.keepAudioKey) as? Bool ?? true
         waObunSpacing = UserDefaults.standard.object(forKey: Self.waObunSpacingKey) as? Bool ?? true

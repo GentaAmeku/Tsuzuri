@@ -54,7 +54,7 @@ After each paste, Tsuzuri quietly looks for words that were probably misheard an
 
 ### Fast in the cloud, private on the Mac
 
-With [Soniox](https://soniox.com), the text is ready about 0.2 seconds after you stop. Switch to *On-device* in the menu and nothing leaves the Mac: Whisper writes the text and Apple's speech model shows the captions. If Soniox ever fails, Tsuzuri transcribes the recording on the Mac instead (when the on-device model is installed), so the sentence is not lost.
+With [Soniox](https://soniox.com), the text is ready about 0.2 seconds after you stop. Switch to *On-device* in the menu and nothing leaves the Mac: Whisper writes the text and Apple's speech model shows the captions. Install [speech.cpp](https://github.com/nyosegawa/speech.cpp) and you can switch to Haas-ja, a model made for Japanese, which has the text ready right after you stop. If Soniox ever fails, Tsuzuri transcribes the recording on the Mac instead (when the on-device model is installed), so the sentence is not lost.
 
 ## How to use
 
@@ -89,4 +89,4 @@ What the app can reach — the microphone, Accessibility, the network — and ho
 
 ## License
 
-[MIT](LICENSE). Tsuzuri uses [WhisperKit](https://github.com/argmaxinc/WhisperKit) (MIT), [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) (MIT) and [swift-argument-parser](https://github.com/apple/swift-argument-parser) (Apache 2.0).
+[MIT](LICENSE). Tsuzuri uses [WhisperKit](https://github.com/argmaxinc/WhisperKit) (MIT), [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) (MIT) and [swift-argument-parser](https://github.com/apple/swift-argument-parser) (Apache 2.0). Optionally, it can call [speech.cpp](https://github.com/nyosegawa/speech.cpp) (MIT) and [Haas-ja-v1.0](https://huggingface.co/third-intelligence/Haas-ja-v1.0) (Apache 2.0), installed separately.

@@ -123,6 +123,15 @@ defaults write work.ameku.Tsuzuri setupAppleModel declined
 
 あとでまた聞いてほしいときは、その項目を消す: `defaults delete work.ameku.Tsuzuri setupWhisperModel`
 
+**Haas-ja(任意):** 利用者がメニューか設定で Mac 内の認識に Haas-ja を選ぶと、doctor は `haas-model` も確かめる(選んでいなければ確かめないので、こちらから勧めなくてよい)。Haas-ja は別に入れる speech.cpp(`~/.local` の下に置く)で動く日本語のモデルで、約0.66GB。動いている間は常に約0.8GB のメモリを使う。`haas-model` が `missing` なら、大きさを添えて聞き、よいと言われたら次のとおり入れる。やめるときは、メニューで WhisperKit に戻す。
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/nyosegawa/speech.cpp/main/install.sh | sh
+~/.local/bin/speech pull haas-ja-v1.0
+```
+
+入れたあとは、次の録音から使える。`~/.local/bin/speech pull` は `~/Library/Caches/speech.cpp/models` に取得する。
+
 ## 7. 権限
 
 doctor は `~/Library/Application Support/Tsuzuri/setup-status.json` を読む。アプリは権限が変わると数秒のうちにこのファイルを書き直す。doctor は、アプリが動いているか、マイクが許可されているか、アクセシビリティが許可されて録音キーの検知が動いているかを確かめる。

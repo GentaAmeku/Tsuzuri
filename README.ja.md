@@ -54,7 +54,7 @@ claude   # 起動したら /tsuzuri-setup と打つ(Codex CLI は codex を起�
 
 ### クラウドで速く、Mac の中で安心に
 
-[Soniox](https://soniox.com) なら、止めてから約0.2秒で文字ができる。メニューで「Mac 内」に切り替えれば、何も Mac の外へ出ない(Whisper が文字にし、Apple の認識が途中の文字を出す)。Soniox が失敗したときは、録音を Mac の中で文字にし直すので(Mac 内のモデルを入れてあるとき)、話した文が消えない。
+[Soniox](https://soniox.com) なら、止めてから約0.2秒で文字ができる。メニューで「Mac 内」に切り替えれば、何も Mac の外へ出ない(Whisper が文字にし、Apple の認識が途中の文字を出す。[speech.cpp](https://github.com/nyosegawa/speech.cpp) を入れれば、日本語に特化した Haas-ja にも切り替えられ、止めてからすぐ文字になる)。Soniox が失敗したときは、録音を Mac の中で文字にし直すので(Mac 内のモデルを入れてあるとき)、話した文が消えない。
 
 ## 使い方
 
@@ -89,4 +89,4 @@ Apple シリコンの Mac(macOS 26)、Xcode 26、Apple Development の証明書(
 
 ## ライセンス
 
-[MIT](LICENSE)。[WhisperKit](https://github.com/argmaxinc/WhisperKit)(MIT)・[KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts)(MIT)・[swift-argument-parser](https://github.com/apple/swift-argument-parser)(Apache 2.0)を使っている。
+[MIT](LICENSE)。[WhisperKit](https://github.com/argmaxinc/WhisperKit)(MIT)・[KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts)(MIT)・[swift-argument-parser](https://github.com/apple/swift-argument-parser)(Apache 2.0)を使っている。任意で、別に入れた [speech.cpp](https://github.com/nyosegawa/speech.cpp)(MIT)と [Haas-ja-v1.0](https://huggingface.co/third-intelligence/Haas-ja-v1.0)(Apache 2.0)を呼び出せる。

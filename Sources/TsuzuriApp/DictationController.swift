@@ -6,7 +6,7 @@ import TsuzuriCore
 import TsuzuriEngines
 
 /// アプリ全体のまとめ役。キーの出来事を状態の移り変わりに通し、録音・認識・整える・貼り付け・履歴をつなぐ。
-/// 認識は Soniox が主で、失敗したら手元の録音を Mac 内(WhisperKit)で認識し直し、その後5分は Mac 内を使う
+/// 認識は Soniox が主で、失敗したら手元の録音を Mac 内(WhisperKit か Haas-ja)で認識し直し、その後5分は Mac 内を使う
 @Observable
 final class DictationController {
     enum Phase {
@@ -25,7 +25,7 @@ final class DictationController {
     let dictionary: DictionaryStore
     /// 辞書の候補(段階3)
     let candidates: CandidateStore
-    let local = LocalRecognizer()
+    let local: LocalRecognizer
     let permissions = Permissions()
     /// Soniox が失敗したあと、この時刻までは Mac 内で認識する
     private(set) var fallbackUntil: Date?
@@ -53,6 +53,7 @@ final class DictationController {
     @ObservationIgnored private lazy var candidateWindow = CandidateWindow(store: candidates)
 
     init() {
+        local = LocalRecognizer(choice: store.localEngine)
         dictionary = DictionaryStore(directory: store.directory)
         candidates = CandidateStore(directory: store.directory, dictionary: dictionary)
         machine.settings = store.hotkeySettings
@@ -67,6 +68,15 @@ final class DictationController {
             store.hotkeySettings = newValue
             machine.settings = newValue
             keyMonitor?.key = newValue.key
+        }
+    }
+
+    /// Mac 内の認識。設定の窓とメニューで変えると、前の方を片付けて選んだ方を読み込む
+    var localEngine: LocalEngineChoice {
+        get { store.localEngine }
+        set {
+            store.localEngine = newValue
+            local.use(newValue)
         }
     }
 
@@ -330,14 +340,14 @@ final class DictationController {
         }
         hud.showFinishing("Mac 内で認識しています")
         do {
-            let text = try await local.transcribe(samples, terms: dictionary.hintTerms())
+            let text = try await local.transcribe(samples, hints: dictionary.hintEntries())
             guard !run.isCancelled else { return }
-            await deliver(text, engine: "whisperkit", audio: audio, startedAt: run.startedAt, notice: sonioxFailure.map { "\($0)。Mac 内で認識しました" })
+            await deliver(text, engine: local.choice.rawValue, audio: audio, startedAt: run.startedAt, notice: sonioxFailure.map { "\($0)。Mac 内で認識しました" })
         } catch {
             guard !run.isCancelled else { return }
             let message = [sonioxFailure, "\(error)"].compactMap { $0 }.joined(separator: "。")
             let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-            store.record(HistoryEntry(date: run.startedAt, app: app, engine: "whisperkit", raw: "", text: "", audio: audio, error: message))
+            store.record(HistoryEntry(date: run.startedAt, app: app, engine: local.choice.rawValue, raw: "", text: "", audio: audio, error: message))
             hud.notice(audio == nil ? message : "\(message)。録音は履歴に残しました")
         }
     }
@@ -408,7 +418,7 @@ final class DictationController {
             do {
                 let text: String
                 if locally {
-                    text = try await local.transcribe(samples, terms: dictionary.hintTerms())
+                    text = try await local.transcribe(samples, hints: dictionary.hintEntries())
                 } else {
                     guard let apiKey else { return hud.notice("Soniox の API キーが未登録です") }
                     let terms = dictionary.hintTerms()
@@ -416,7 +426,7 @@ final class DictationController {
                     text = try await SonioxRealtime.transcribe(samples: samples, apiKey: apiKey, settings: settings).text
                     store.recordSoniox(audioSeconds: Double(samples.count) / AudioFile.sampleRate, hintCharacters: terms.reduce(0) { $0 + $1.count })
                 }
-                await deliver(text, engine: locally ? "whisperkit" : "soniox", audio: name, startedAt: Date())
+                await deliver(text, engine: locally ? local.choice.rawValue : "soniox", audio: name, startedAt: Date())
             } catch {
                 hud.notice("認識し直せませんでした(\(DictationRun.describe(error, connecting: false)))")
             }

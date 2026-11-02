@@ -114,7 +114,7 @@ section(
                     "動画の比較で最も正確・最速で、費用は音声1時間あたり約0.12ドル(約18円)のため。このほか、毎回渡す語のヒントが入力テキストとして課金される見込み(「影響範囲」)",
                 ),
                 (
-                    "Soniox が失敗したら、手元の録音を Mac 内の認識(WhisperKit。段階0で決定)でやり直す。メニューから「Mac 内だけ」にも切り替えられる",
+                    "Soniox が失敗したら、手元の録音を Mac 内の認識(既定は WhisperKit。段階0で決定。2026-11-03 から Haas-ja も選べる)でやり直す。メニューから「Mac 内だけ」にも切り替えられる",
                     "質問票の補足「今は精度が落ちてもローカルで使いたい場合など」に応えるため",
                 ),
                 (
@@ -445,6 +445,51 @@ section(
 )
 
 section(
+    "Mac 内の認識は、WhisperKit と Haas-ja から選べる",
+    [
+        text(
+            "Mac 内で貼る文字を作る認識は、設定とメニューで WhisperKit(既定)と Haas-ja から選べる。本人が Haas-ja-v1.0(third-intelligence が公開した日本語の音声認識モデル。Apache-2.0)を見つけ、評価を頼まれて測ったところ(2026-11-02)、精度は WhisperKit と差が付かず、止めてから文字になるまでが約25〜35分の1になった。本人の判断で、まず切り替えられる形で入れて、ふだん使いで比べる(2026-11-03)。既定は WhisperKit のままにする。"
+        ),
+        table(
+            ["測ったもの(M4 Air 16GB・本人の声)", "Haas-ja(Q8_0)", "WhisperKit"],
+            [
+                ["文字誤り率・用語正答率(ヒントあり+整える。評価の辞書)", "6.8%・74.2%", "6.0%・74.2%"],
+                ["同じ。読みの無い14語に読みを足したとき", "6.2%・77.4%", "—(読みを使わない)"],
+                ["読みを足したときの、日本語の部分の文字誤り率", "3.8%", "4.2%"],
+                ["読みを足したときの、英語の語の部分の文字誤り率", "14.1%", "11.9%"],
+                ["文字誤り率・用語正答率(ヒントなし+整える)", "8.6%・48.4%", "7.3%・71.0%"],
+                ["文字誤り率・用語正答率(本人の辞書+整える)", "7.5%・74.2%", "6.3%・77.4%"],
+                ["待ち時間(評価の40文の中央値)", "0.07秒", "2.52秒"],
+                ["待ち時間(20〜30秒の録音8件の平均)", "0.32秒", "8.18秒"],
+                ["待ち時間(32〜45秒の録音5件の平均)", "0.52秒", "12.38秒"],
+                ["文字誤り率・用語正答率(つないだ長い録音13件+整える)", "8.8%・75.0%", "9.2%・70.2%"],
+                ["無音・雑音5件で文字を出した数", "1件", "ヒントなし4件・ありで2件"],
+                ["メモリ(最大)", "約0.8GB", "約0.15GB"],
+            ],
+            row_label=True,
+        ),
+        note(
+            "Haas-ja の値は、アプリと同じ経路(`speech worker`)で2026-11-03 に測った。`speech asr` で1件ずつ測ったときは、待ち時間が0.36秒・0.68秒・0.93秒だった(worker は読み込んだまま受け付けるので速い)。読みを足したときの差の95%区間(文を選び直すブートストラップ)は、全体で −2.4〜+3.1ポイント、日本語の部分で −1.6〜+0.9ポイントで、どちらも0を含む。読み上げた文なので、ふだんの話し方・雑音の中・電池の持ちは測っていない。Soniox はヒントあり+整えるで3.1%・91.9% なので、主の認識は変えない。"
+        ),
+        bullets(
+            [
+                "つなぎ方: speech.cpp(MIT)の `speech worker` を別のプロセスとして起動し、標準入出力の JSON Lines(protocol 4)でやり取りする。音声は16ビットの PCM を base64 にして渡す。アプリの Swift の外部ライブラリは増えない",
+                "別のプロセスにする理由: `libspeech` をアプリに入れると、動的ライブラリの同梱と署名の扱いが増える。約0.8GB をアプリの外に置けば、WhisperKit へ戻したときにプロセスごと消せる。認識が落ちてもアプリは落ちない。`speech serve` はポートを開くので使わない",
+                "置き場所: `speech` は `~/.local/bin/speech`(公式の入れ方)・`/opt/homebrew/bin/speech`・`/usr/local/bin/speech` の順に探す。GUI のアプリには本人のシェルの PATH が届かないので、決めた場所だけを見る。モデルは `speech pull haas-ja-v1.0` の置き場所(`~/Library/Caches/speech.cpp/models`)から `Haas-616M-ja-v1.0-Q8_0.gguf` を探し、ファイルのパスで渡す(名前で渡すと、無いときに取得が走るため)。アプリはモデルも `speech` も取得しない",
+                "通信: 公式の文書のとおり `speech worker` は更新の確認をしない。認識したあとのプロセスが通信の口を開いていないことも確かめた(`lsof`)。Mac 内のときに外へ出るものは増えない",
+                "読み込み: 選んだ方だけを読み込み、切り替えたら前の方を片付ける。起動したら裏で読み込む(初回は約12秒、以後は約1秒)。録音中と確定を待つ間は切り替えられない",
+                "長い録音: WhisperKit と同じ `AudioChunks` で15秒以下に区切る。FastConformer は1回の要求に文がいくつも入ると文ごと落とすことがある(公式の文書)。測っても、区切ると文字誤り率は8.4% → 8.2%、用語正答率は74.2% → 78.2% だった",
+                "語のヒント: `HintSelector` が選んだ語(Soniox と同じ100語まで)を、1語1行の `表記=読み,読み` にして要求ごとに `keywords` で渡す。上位40語に絞ると評価の辞書で7.1%・71.0% に下がった(全部の53語なら6.8%・74.2%)ので、絞らない。読みに使うのは置き換え元のカタカナだけで、読みの無い語は表記だけを渡す。読みがあるほど効くので、英字の語には辞書の窓の「読みを提案」で読みを足すとよい。強さ(`keywords_alpha`)と guard は既定のまま(測ると alpha 2 が最も良かった)",
+                "失敗したとき: `speech` やモデルが無ければ、メニューと設定に「使えません(理由)」と出す。WhisperKit へ自動では戻さない(どちらの文か分からなくなると比べられないため)。録音は履歴に残るので、切り替えてから「直前の録音を認識し直す」で文字にできる。`speech worker` が終わっていたら、次の録音で起動し直す。1回の要求が30秒で返らなければ、終わらせて失敗にする",
+                "比べ方: 履歴の認識の欄に `haas` と残る。話している途中の文字は、どちらを選んでも今までどおり Apple の認識で出す(Haas-ja で出すには別の検出モデルが要るので、今回は使わない)",
+                "評価: `swift run tsuzuri-eval run --engine haas` で、アプリと同じ経路の認識を測れる",
+            ]
+        ),
+    ],
+    level=3,
+)
+
+section(
     "費用の表示は段階4で足す",
     [
         text(
@@ -640,6 +685,7 @@ section(
                 ["同じフォルダの `candidates.json`(段階3)", "辞書の候補(認識した語・表記の案・出た文の前後20字・貼った先・出た回数)と、捨てた組", "アプリ"],
                 ["キーチェーン(`Tsuzuri.Soniox`)", "Soniox の API キー", "本人(設定か `tsuzuri-eval set-key`)"],
                 ["`~/Library/Caches/Tsuzuri/models`", "WhisperKit のモデル(約608MB)", "評価の CLI(取得したとき)"],
+                ["`~/Library/Caches/speech.cpp/models`", "Haas-ja のモデル(約0.66GB。選ぶときだけ)", "本人(`speech pull haas-ja-v1.0`)"],
             ],
             row_label=True,
         ),
@@ -1068,15 +1114,15 @@ section(
         table(
             ["ターゲット", "ファイルと役割"],
             [
-                ["`TsuzuriCore`", "`HotkeyStateMachine`(右⌘の状態)・`TranscriptAssembler`(途中の文字)・`TextShaper` と `Normalizer`・`FillerRemover`・`TermReplacer`・`WaObunSpacing`(整える)・`HintSelector`(ヒントの選び方)・`PasteDecision`(貼るか)・`DictationHistory`(履歴)・`SpeechPresence`(無音の判定)・`AudioChunks`(Mac 内に渡す長い録音の区切り方)・`DictionaryEditing`(編集の点検)・`SuspectMarker`(拾う)・`CandidateFilter`(除く)・`CandidateBook`(候補を貯める)・`DictionaryInsertion`(辞書に入れる)・`Reading`(読みの近さ)・`SuggestionScore`(洗い出しの数え方)・評価の集計"],
-                ["`TsuzuriEngines`", "`SonioxLiveSession`(話しながら送る接続)・`WhisperKitEngine`・`AppleSpeech`・`ReadingSuggester`(読みの提案)・`SuspectScanner`(候補の洗い出し)・`MicrophoneRecorder`・`SonioxKeychain`"],
+                ["`TsuzuriCore`", "`HotkeyStateMachine`(右⌘の状態)・`TranscriptAssembler`(途中の文字)・`TextShaper` と `Normalizer`・`FillerRemover`・`TermReplacer`・`WaObunSpacing`(整える)・`HintSelector`(ヒントの選び方)・`PasteDecision`(貼るか)・`DictationHistory`(履歴)・`SpeechPresence`(無音の判定)・`AudioChunks`(Mac 内に渡す長い録音の区切り方)・`LocalEngineChoice`(Mac 内の認識の選択)・`HaasKeywords`(Haas-ja に渡す語のヒント)・`SpeechWorkerProtocol`(`speech worker` とやり取りする JSON Lines)・`DictionaryEditing`(編集の点検)・`SuspectMarker`(拾う)・`CandidateFilter`(除く)・`CandidateBook`(候補を貯める)・`DictionaryInsertion`(辞書に入れる)・`Reading`(読みの近さ)・`SuggestionScore`(洗い出しの数え方)・評価の集計"],
+                ["`TsuzuriEngines`", "`SonioxLiveSession`(話しながら送る接続)・`WhisperKitEngine`・`HaasEngine`(`speech worker` を起動してやり取りする)・`AppleSpeech`・`ReadingSuggester`(読みの提案)・`SuspectScanner`(候補の洗い出し)・`MicrophoneRecorder`・`SonioxKeychain`"],
                 ["`TsuzuriApp`", "`DictationController`(全体のまとめ役)・`DictationRun`(1回の録音と送信)・`KeyMonitor`(キーの検知)・`Paster`(貼り付け)・`RecordingHUD`(録音中の表示)・`LocalRecognizer`(Mac 内の認識)・`DictionaryStore` と `DictionaryWindow`(辞書)・`CandidateStore` と `CandidateWindow`(辞書の候補)・`SettingsWindow`・`MenuContent`"],
                 ["`tsuzuri-eval`", "`set-key`・`fetch-model`(アプリで使う Mac 内のモデルを取得する。`--apple` で Apple の日本語のモデルも)・`record`・`run`・`report`(`--shape` で整えた行も)・`readings`(読みの提案)・`shape`(整える段ごとの文字)・`suggest`(段階0の結果で洗い出しを測る)"],
             ],
             row_label=True,
         ),
         text(
-            "対象は macOS 26 以降(Foundation Models を使うため)。アプリの外部ライブラリは、Mac 内の認識に選んだ WhisperKit(段階2から)と KeyboardShortcuts(⌃⌥⌘V のため段階1から)だけにする。Soniox は `URLSession` の WebSocket で直接つなぐ。選ばなかった認識は評価の CLI にだけ残す。"
+            "対象は macOS 26 以降(Foundation Models を使うため)。アプリの外部ライブラリは、Mac 内の認識に選んだ WhisperKit(段階2から)と KeyboardShortcuts(⌃⌥⌘V のため段階1から)だけにする。Soniox は `URLSession` の WebSocket で直接つなぐ。選ばなかった認識は評価の CLI にだけ残す。Haas-ja はライブラリとして組み込まず、別に入れた `speech` を別のプロセスとして呼ぶ(「Mac 内の認識は、WhisperKit と Haas-ja から選べる」)。"
         ),
     ],
     level=3,
@@ -1142,6 +1188,7 @@ section(
             [
                 ["macOS の権限", "マイク、アクセシビリティ(キーの検知・貼り付け・入力欄の有無の判定)"],
                 ["通信", "Soniox を使うときだけ、音声と辞書の語(ヒント)を送る。Mac 内だけのときは通信しない"],
+                ["メモリ", "Mac 内の認識に Haas-ja を選ぶと、`speech worker` が常に約0.8GB を使う。WhisperKit は約0.15GB"],
                 ["費用", "Soniox は1時間あたり約0.12ドル。加えて、語のヒントが1回ごとに入力テキストとして課金される見込み(1日100回で月に約2〜6ドル)"],
                 ["クリップボード", "貼り付けの間だけ書き換え、0.3秒後に戻す。入力欄が無いときは文字をクリップボードに残す"],
                 ["保存する場所", "`~/Library/Application Support/Tsuzuri/`(辞書・使用回数・候補・履歴・7日分の音声・設定)。API キーはキーチェーン(サービス名 `Tsuzuri.Soniox`)"],
@@ -1165,6 +1212,7 @@ section(
         open_("Soniox に毎回渡す語の数(初期値は100語)。段階2で費用を実測して本人が決める。"),
         open_("Apple Foundation Models の洗い出しで、ふだん使いに足りるか。段階0の結果では、挙げた割合は目標に届いたが、表記の案は4割ほどしか当たらず、外れは異なる語で32語あった(「段階3の測定の結果」)。組み込んだあと1週間使い、候補の窓が外れで埋まるか、表記を直す手間が重いかを本人が確かめる。足りなければ、除く語の一覧を足すか、読み込みの重さ(4〜6GB)とディスクの空き(2026-10-21 に9.5GB)を受け入れて Ollama の軽量モデルへ替えるかを本人が決める。"),
         open_("ふつうのカタカナ語(キャッシュ・サーバーなど)をどこまで候補から除くか。段階3で外れの候補の数を見て、除く語の一覧を足すかを本人が決める(届かなかったときの1つ目の手に含む)。"),
+        open_("Mac 内の既定を Haas-ja に替えるか。ふだん使いで WhisperKit と比べて本人が決める(ふだんの話し方・雑音の中の精度と電池の持ちは測っていない)。"),
         open_("公開するか(ライセンス)。使い始めてから本人が決める。"),
     ],
 )
@@ -1180,6 +1228,8 @@ section(
                 "VoiceInk のリポジトリと文書(Auto Learn・対応する認識) https://github.com/Beingpax/VoiceInk",
                 "Soniox の料金・context・モデル・WebSocket API・セキュリティの文書 https://soniox.com/docs",
                 "IT 用語に強い日本語音声認識の比較(neosophie、2026-04) https://neosophie.com/ja/blog/20260414-it-asr-benchmark",
+                "Haas-ja-v1.0 のモデルカード https://huggingface.co/third-intelligence/Haas-ja-v1.0",
+                "speech.cpp のリポジトリと worker の文書 https://github.com/nyosegawa/speech.cpp",
                 "日本語音声認識11モデルの比較(HEROZ、2026-08) https://techblog.heroz.jp/entry/2026/08/18/120000",
             ]
         ),
@@ -1218,6 +1268,8 @@ doc = {
             {"term": "語のヒント", "description": "認識の前に渡す語の一覧。結果をその表記へ寄せる"},
             {"term": "Whisper", "description": "OpenAI の音声認識モデル。large-v3-turbo は速さを優先した版"},
             {"term": "WhisperKit", "description": "Whisper を Mac の Neural Engine で動かす Swift のライブラリ"},
+            {"term": "Haas-ja", "description": "third-intelligence が公開した日本語の音声認識モデル(Apache-2.0)。Whisper の派生ではなく FastConformer の系統"},
+            {"term": "speech.cpp", "description": "音声のモデルを Mac の GPU などで動かすプログラム(MIT)。`speech worker` は標準入出力で認識を受け付ける"},
             {"term": "Qwen3-ASR", "description": "Qwen チーム(Alibaba)が公開した音声認識モデル。日本語 IT 用語の比較で文字精度が首位"},
             {"term": "Apple の認識", "description": "macOS 26 の SpeechAnalyzer。追加の導入なしで使える。DictationTranscriber は語のヒントを使える"},
             {"term": "speech-swift", "description": "Qwen3-ASR などを Apple Silicon で動かす Swift のライブラリ(Apache-2.0)"},

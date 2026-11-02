@@ -11,7 +11,7 @@ struct Run: AsyncParsableCommand {
 
     @OptionGroup var options: EvalOptions
 
-    @Option(help: "認識(soniox / whisperkit / apple-dictation / apple-speech)")
+    @Option(help: "認識(soniox / whisperkit / haas / apple-dictation / apple-speech)")
     var engine: Engine
 
     @Option(help: "語のヒント(on / off / both)。apple-speech は受け付けないので無視する")
@@ -69,6 +69,12 @@ struct Run: AsyncParsableCommand {
             let whisper = try await WhisperKitEngine.load(model: whisperModel, allowDownload: allowDownload)
             return Transcriber(model: whisper.model) { url, terms in
                 try await whisper.transcribe(samples: try AudioFile.readSamples(from: url), terms: terms)
+            }
+        case .haas:
+            let haas = try await HaasEngine.load()
+            let entries = try EvalStore.dictionary(options.paths).entries
+            return Transcriber(model: HaasEngine.modelName) { url, terms in
+                try await haas.transcribe(samples: try AudioFile.readSamples(from: url), hints: entries.filter { terms.contains($0.surface) })
             }
         case .appleDictation, .appleSpeech:
             let mode: AppleSpeech.Mode = engine == .appleDictation ? .dictation : .speech

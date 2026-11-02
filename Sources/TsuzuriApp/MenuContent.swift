@@ -80,6 +80,14 @@ struct MenuContent: View {
             Text("Mac 内(通信しない)").tag(true)
         }
         .pickerStyle(.inline)
+        // Mac 内で貼る文字を作る認識。録音中と確定を待つ間は、使っている認識を片付けないよう変えられない
+        Picker("Mac 内の認識", selection: Binding(
+            get: { controller.localEngine },
+            set: { controller.localEngine = $0 }
+        )) {
+            ForEach(LocalEngineChoice.allCases, id: \.self) { Text($0.label).tag($0) }
+        }
+        .disabled(controller.phase != .idle)
         if let until = controller.fallbackUntil, until > Date(), !controller.store.localOnly {
             Text("Soniox の失敗のあと、\(until.formatted(date: .omitted, time: .shortened)) まで Mac 内で認識します")
         }
@@ -93,7 +101,7 @@ struct MenuContent: View {
         Menu("直前の録音を認識し直す") {
             Button("Soniox で") { controller.reRecognizeLast(locally: false) }
                 .disabled(controller.hasAPIKey != true)
-            Button("Mac 内で") { controller.reRecognizeLast(locally: true) }
+            Button("Mac 内で(\(controller.local.choice.label))") { controller.reRecognizeLast(locally: true) }
                 .disabled(!controller.local.isAvailable)
         }
         .disabled(controller.lastRecording == nil || controller.phase != .idle)

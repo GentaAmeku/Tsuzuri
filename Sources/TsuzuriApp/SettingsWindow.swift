@@ -173,8 +173,20 @@ struct SettingsView: View {
                 Toggle("録音を7日間残す(認識し直しと評価に使う)", isOn: $store.keepAudio)
             }
             Section("Mac 内の認識") {
+                Picker("貼る文字を作る認識", selection: $controller.localEngine) {
+                    ForEach(LocalEngineChoice.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                .disabled(controller.phase != .idle)
+                Text(localEngineNote)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if !controller.local.isAvailable {
+                    Text(controller.local.stateDescription)
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
                 Toggle("Mac 内でも話しながら文字を出す", isOn: $store.localLivePreview)
-                Text("途中の文字は Apple の認識で出し、貼る文字は今までどおり WhisperKit で作ります。止めたあと、貼る文字が途中の文字と少し変わることがあります。")
+                Text("途中の文字は Apple の認識で出し、貼る文字は上で選んだ認識で作ります。止めたあと、貼る文字が途中の文字と少し変わることがあります。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -182,6 +194,15 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var localEngineNote: String {
+        switch controller.localEngine {
+        case .whisperKit:
+            "止めてから文字になるまで数秒かかります。メモリは少なめです。"
+        case .haas:
+            "止めてからすぐ文字になります。別に入れた speech.cpp で動き、常に約0.8GB のメモリを使います。"
+        }
     }
 
     /// 録音キー・操作の方式・ショートカット・使い方
