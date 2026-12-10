@@ -34,12 +34,8 @@ final class RecordingHUD {
         }
     }
     fileprivate(set) var levels = [Float](repeating: 0, count: RecordingHUD.levelCount)
-    /// 録音中に分かった失敗(つながらないなど)。録音は続ける
-    var warning: String?
-    /// 使っている認識(Soniox・Mac 内)
-    fileprivate(set) var engineLabel = "Soniox"
-    /// 確定を待つ間に出す文
-    private(set) var finishingMessage = "確定を待っています"
+    /// 止めてから文字ができるまでの間に出す文
+    private(set) var finishingMessage = "Mac 内で認識しています"
     /// 色
     var theme: HUDTheme = .blueWhite
     /// 録音中に Return が押され、貼ったあとに送る
@@ -60,12 +56,10 @@ final class RecordingHUD {
     /// カードの下の辺の中央(画面の座標)。大きさが変わっても、ここを動かさずに上へ伸ばす
     @ObservationIgnored private var anchor = CGPoint.zero
 
-    func showRecording(engine: String) {
-        engineLabel = engine
+    func showRecording() {
         finalText = ""
         tentativeText = ""
         arriving = ArrivingText()
-        warning = nil
         willSubmit = false
         levels = [Float](repeating: 0, count: Self.levelCount)
         setMode(.recording)
@@ -74,10 +68,6 @@ final class RecordingHUD {
     func showFinishing(_ message: String) {
         finishingMessage = message
         setMode(.finishing)
-    }
-
-    func update(_ assembler: TranscriptAssembler) {
-        showPartial(final: assembler.finalText, tentative: assembler.tentativeText)
     }
 
     /// 話している途中の文字を出す(確定した文字・まだ変わりうる文字)
@@ -270,7 +260,7 @@ struct HUDView: View {
     private var palette: HUDPalette { HUDPalette(hud.theme) }
     private var expanded: Bool {
         if case .notice = hud.mode { return true }
-        return hud.hasText || hud.warning != nil
+        return hud.hasText
     }
 
     var body: some View {
@@ -348,17 +338,6 @@ struct HUDView: View {
                     .fixedSize()
                     .transition(.scale(scale: 0.6, anchor: .trailing).combined(with: .opacity))
             } else {
-                if hud.engineLabel != "Soniox" {
-                    // Mac 内で認識していることが分かるようにする(途中の文字は Apple の認識、貼る文字は WhisperKit)
-                    Text(hud.engineLabel)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(palette.accent)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(Capsule().strokeBorder(palette.accent.opacity(0.5)))
-                        .fixedSize()
-                        .help("Mac 内で認識しています。貼る文字は止めてから作ります")
-                }
                 Image(systemName: "mic.fill")
                     .font(.system(size: 14))
                     .foregroundStyle(hud.mode == .recording ? palette.accent : palette.accentDim)
@@ -408,10 +387,6 @@ struct HUDView: View {
                 piece = piece.customAttribute(ArrivalAttribute(time: arrival))
             }
             text = Text("\(text)\(piece)")
-        }
-        if let warning = hud.warning {
-            let note = Text(verbatim: hud.hasText ? "  \(warning)" : warning).foregroundStyle(.orange)
-            text = Text("\(text)\(note)")
         }
         return text
     }
@@ -692,7 +667,7 @@ extension RecordingHUD {
                 try? await Task.sleep(for: .milliseconds(33))
             }
         }
-        hud.showRecording(engine: "Soniox")
+        hud.showRecording()
         let feeder = Task { @MainActor in
             var phase = 0.0
             while !Task.isCancelled {
@@ -705,20 +680,17 @@ extension RecordingHUD {
         snap("1-start-a")
         await film(0.3)
         snap("2-start-b")
-        var assembler = TranscriptAssembler()
-        assembler.apply([.init(text: "Claude Code で ", isFinal: true), .init(text: "TanStack Query の", isFinal: false)])
-        hud.update(assembler)
+        hud.showPartial(final: "Claude Code で ", tentative: "TanStack Query の")
         await film(0.12)
         snap("3a-text-arriving")
         await film(0.4)
         snap("3-text-short")
-        assembler.apply([.init(text: "TanStack Query のキャッシュを無効にする処理を足して、", isFinal: true), .init(text: "Vitest のテストも書いてください。", isFinal: false)])
-        hud.update(assembler)
+        hud.showPartial(final: "Claude Code で TanStack Query のキャッシュを無効にする処理を足して、", tentative: "Vitest のテストも書いてください。")
         await film(0.8)
         snap("4-text-long")
         feeder.cancel()
         hud.willSubmit = true
-        hud.showFinishing("確定を待っています")
+        hud.showFinishing("Mac 内で認識しています")
         await film(0.8)
         snap("5-finishing")
         hud.complete()

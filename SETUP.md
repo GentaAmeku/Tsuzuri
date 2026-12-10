@@ -27,8 +27,7 @@ When `ok` is `true`, show the checklist again if you finished any section in thi
 
 Promises to the user:
 
-- Speak the user's language. Ask only about the choices: Soniox or on-device only (section 5), downloading the on-device models (section 6) and launching at login (section 8). Decide everything else yourself. Do not ask again about what doctor reports as `ok` or `skipped`.
-- **Never ask for the Soniox API key in the conversation, and never type, print or store it yourself.** The user enters it in the app or in their own terminal (section 5).
+- Speak the user's language. Ask only about the choices: WhisperKit or Haas-ja (section 5), downloading the models (section 6) and launching at login (section 8). Decide everything else yourself. Do not ask again about what doctor reports as `ok` or `skipped`.
 - Ask before downloading a model. Say how big it is.
 - Never change System Settings yourself (privacy permissions, login items). Tell the user where to click.
 - Never use `sudo`. When a step needs it, show the command and ask the user to run it.
@@ -73,64 +72,54 @@ scripts/build-app-bundle.sh --install
 
 ## 5. Recognizer
 
-doctor checks that either a Soniox API key is in the Keychain (service `Tsuzuri.Soniox`; doctor checks that the item exists and never reads it) or the user chose on-device only.
+Tsuzuri transcribes on the Mac only (neither audio nor text leaves it). doctor checks that the user chose the recognizer that writes the text (the `localEngine` preference).
 
 Ask the user which they want, and explain the difference:
 
-| | Soniox (recommended for accuracy) | On-device only |
+| | WhisperKit | Haas-ja (made for Japanese) |
 | --- | --- | --- |
-| Accuracy on tech terms | Highest | Lower |
-| Live captions while talking | Yes | Yes (with Apple's model, section 6) |
-| Text pasted after you stop | About 0.2 s | About 2 s |
-| Network and cost | Audio and hint words go to Soniox; paid (about $0.12 per hour of audio) | Nothing leaves the Mac; free |
-| Needs | A Soniox account and API key | The WhisperKit model (section 6) |
+| Text pasted after you stop | About 2 s (longer for long recordings) | About 0.1 s |
+| Accuracy | Slightly better with English words in the sentence | Slightly better on Japanese kanji and kana |
+| Needs | The WhisperKit model (about 600 MB, section 6) | speech.cpp and the Haas-ja model (about 0.66 GB, section 6) |
+| Memory | About 0.15 GB | About 0.8 GB, all the time |
 
-The user can switch at any time from the menu (**認識**).
+The user can switch at any time from the menu (**認識**). Record the choice and restart the app so it reads it (`whisperkit` or `haas`):
 
-- **Soniox:** the user creates an API key in the Soniox console (https://soniox.com). Then they enter it themselves, in one of two ways:
-  - In Tsuzuri: menu bar icon > **設定…** > **Soniox と辞書** tab, paste it into **新しいキーを貼り付け** and press **保存**. (Recommended: the app creates the Keychain item, so it is never asked for access.)
-  - Or in their own terminal, from the repository: `swift run tsuzuri-eval set-key` (the input is hidden). The first time the app reads a key stored this way, macOS asks for Keychain access; press **Always Allow**.
-
-  Wait for the user to say they did it, then run doctor again. Do not run `set-key` yourself and do not ask for the key.
-- **On-device only:** record the choice and restart the app so it reads it:
-
-  ```bash
-  defaults write work.ameku.Tsuzuri localOnly -bool true
-  pkill -x TsuzuriApp; sleep 1; open -a Tsuzuri
-  ```
+```bash
+defaults write work.ameku.Tsuzuri localEngine whisperkit
+pkill -x TsuzuriApp; sleep 1; open -a Tsuzuri
+```
 
 ## 6. On-device models
 
-doctor checks two models. Ask about both at once, with their sizes.
+doctor checks the model for the recognizer chosen in section 5, and Apple's Japanese speech model. Ask about them at once, with their sizes.
 
-- **WhisperKit** (Whisper large-v3, about 600 MB in `~/Library/Caches/Tsuzuri/models`): writes the text in on-device mode, and is the fallback when Soniox fails. Required for on-device only; recommended with Soniox.
-- **Apple's Japanese speech model** (installed by macOS; its size is decided by the system): shows live captions while you talk in on-device mode. Optional.
+- **WhisperKit** (Whisper large-v3, about 600 MB in `~/Library/Caches/Tsuzuri/models`): writes the text when WhisperKit is chosen. Required with WhisperKit.
+- **Haas-ja** (about 0.66 GB; runs in speech.cpp, installed separately under `~/.local`): writes the text when Haas-ja is chosen. Required with Haas-ja.
+- **Apple's Japanese speech model** (installed by macOS; its size is decided by the system): shows live captions while you talk. Optional.
 
-If the user agrees to both:
+For WhisperKit and Apple's model, if the user agrees (leave out `--apple` for WhisperKit only; with Haas-ja, WhisperKit is not needed, so use `--apple-only` for Apple's model alone):
 
 ```bash
 swift run -c release tsuzuri-eval fetch-model --apple
 ```
 
-For WhisperKit only, leave out `--apple`. The download takes a few minutes. Then restart the app so it loads the model: `pkill -x TsuzuriApp; sleep 1; open -a Tsuzuri`.
-
-Record what the user declined, so doctor stops asking (declining WhisperKit is possible only with Soniox):
-
-```bash
-defaults write work.ameku.Tsuzuri setupWhisperModel declined
-defaults write work.ameku.Tsuzuri setupAppleModel declined
-```
-
-To be asked again later, delete the key: `defaults delete work.ameku.Tsuzuri setupWhisperModel`.
-
-**Haas-ja (optional):** when the user chooses Haas-ja as the on-device recognizer in the menu or the settings, doctor also checks `haas-model` (it does not check otherwise, so there is no need to suggest it). Haas-ja is a Japanese model that runs on speech.cpp, a separate program installed under `~/.local`. The model is about 0.66 GB, and it keeps about 0.8 GB of memory in use while it runs. If `haas-model` is `missing`, ask with its size, and if the user agrees, install it as below. To stop using it, switch back to WhisperKit in the menu.
+For Haas-ja, if the user agrees:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/nyosegawa/speech.cpp/main/install.sh | sh
 ~/.local/bin/speech pull haas-ja-v1.0
 ```
 
-It works from the next recording on. `~/.local/bin/speech pull` downloads to `~/Library/Caches/speech.cpp/models`.
+`~/.local/bin/speech pull` downloads into `~/Library/Caches/speech.cpp/models`. The downloads take a few minutes. Then restart the app so it loads the model: `pkill -x TsuzuriApp; sleep 1; open -a Tsuzuri`.
+
+If the user declines Apple's model, record it so doctor stops asking. The chosen recognizer's model cannot be declined (to avoid it, choose the other recognizer).
+
+```bash
+defaults write work.ameku.Tsuzuri setupAppleModel declined
+```
+
+To be asked again later, delete the key: `defaults delete work.ameku.Tsuzuri setupAppleModel`.
 
 ## 7. Permissions
 
@@ -176,15 +165,19 @@ git pull
 
 Then run the setup again: `/tsuzuri-setup` in Claude Code, `$tsuzuri-setup` in Codex CLI, or ask other agents "Set this up by following SETUP.md." It starts with the checklist. Section 4 reports the app as `outdated` and rebuilds it; the other sections stay done.
 
+If the user updates from a version older than 2026-12-10, their Soniox API key is still there. Tsuzuri no longer uses Soniox (recognition runs on the Mac only), so after confirming with the user, do both of these. Never print the key.
+
+1. Ask the user to revoke the key in the Soniox console (the agent cannot do this).
+2. Delete the Keychain item: `security delete-generic-password -s Tsuzuri.Soniox -a api-key` (if there is no such item, it only reports that it was not found and changes nothing).
+
 ## Appendix B. Uninstall
 
 Ask before each step; the second one deletes the user's dictionary and history.
 
 1. Quit Tsuzuri (menu bar icon > **Tsuzuri を終了**) and delete `/Applications/Tsuzuri.app`.
 2. Delete the data and models: `~/Library/Application Support/Tsuzuri` and `~/Library/Caches/Tsuzuri`.
-3. Delete the Soniox API key: `security delete-generic-password -s Tsuzuri.Soniox`.
-4. Delete the preferences: `defaults delete work.ameku.Tsuzuri`.
-5. Ask the user to remove Tsuzuri from **System Settings > Privacy & Security > Microphone** and **Accessibility**, and from **Login Items** if they turned it on.
+3. Delete the preferences: `defaults delete work.ameku.Tsuzuri`. If the user ran a version older than 2026-12-10, also delete the Soniox API key: `security delete-generic-password -s Tsuzuri.Soniox -a api-key` (and ask them to revoke it in the Soniox console, as in Appendix A).
+4. Ask the user to remove Tsuzuri from **System Settings > Privacy & Security > Microphone** and **Accessibility**, and from **Login Items** if they turned it on.
 
 Apple's Japanese speech model belongs to macOS and stays.
 
@@ -192,4 +185,4 @@ Apple's Japanese speech model belongs to macOS and stays.
 
 - **Nothing happens when pressing the right ⌘ key:** check section 7 again. If the key is set to fn in Settings > **キー**, the system setting **Keyboard > Press 🌐 key to** must be **Do Nothing**.
 - **The build fails with a signing error:** run `security find-identity -v -p codesigning` and check that an Apple Development identity is listed and valid (section 3).
-- **Soniox fails:** Tsuzuri transcribes the recording on the Mac instead (if the WhisperKit model is there) and stays on-device for five minutes. Check the API key and the Soniox account's balance.
+- **The menu says 「認識: …使えません」:** the chosen recognizer's model (WhisperKit), or speech.cpp and the Haas-ja model, is missing. Go through sections 5 and 6 again. The recording stays in the history, so once it is installed, **直前の録音を認識し直す** in the menu turns it into text.

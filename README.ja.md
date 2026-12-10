@@ -26,7 +26,7 @@ claude   # 起動したら /tsuzuri-setup と打つ(Codex CLI は codex を起�
 
 ほかのエージェントなら、これを貼る: *「https://github.com/GentaAmeku/Tsuzuri を clone して、SETUP.md のとおりに入れて」*
 
-セットアップはゲームブックの形で進む。最初にチェックリストが出て、エージェントが `doctor` を実行し、指された節を読み、済むまで繰り返す(Xcode・署名の証明書・アプリのビルド・モデル・権限)。聞かれるのは、Soniox を使うか Mac の中だけで使うか、Mac 内のモデルを取るか、ログイン時に起動するかだけ。API キーと権限の許可は自分で入れるので、エージェントがキーを見ることはない。終わったら、右⌘を押して話す。
+セットアップはゲームブックの形で進む。最初にチェックリストが出て、エージェントが `doctor` を実行し、指された節を読み、済むまで繰り返す(Xcode・署名の証明書・アプリのビルド・モデル・権限)。聞かれるのは、認識を WhisperKit と Haas-ja のどちらにするか、モデルを取るか、ログイン時に起動するかだけ。権限の許可は自分で押す。終わったら、右⌘を押して話す。
 
 ## できること
 
@@ -52,9 +52,9 @@ claude   # 起動したら /tsuzuri-setup と打つ(Codex CLI は codex を起�
 
 ![候補の窓。赤い取り消し線の聞き違いから、直せる欄の表記の案へ矢印。出た文の前後と、捨てる・入れるのボタン](docs/images/candidates.png)
 
-### クラウドで速く、Mac の中で安心に
+### すべて Mac の中で
 
-[Soniox](https://soniox.com) なら、止めてから約0.2秒で文字ができる。メニューで「Mac 内」に切り替えれば、何も Mac の外へ出ない(Whisper が文字にし、Apple の認識が途中の文字を出す。[speech.cpp](https://github.com/nyosegawa/speech.cpp) を入れれば、日本語に特化した Haas-ja にも切り替えられ、止めてからすぐ文字になる)。Soniox が失敗したときは、録音を Mac の中で文字にし直すので(Mac 内のモデルを入れてあるとき)、話した文が消えない。
+声も文字も Mac の外へ出ない。アカウントも費用も要らない。文字にするのは Whisper(WhisperKit)か、[speech.cpp](https://github.com/nyosegawa/speech.cpp) で動く日本語に特化した Haas-ja で、Haas-ja なら止めてからすぐ文字になる。話している間の途中の文字は Apple の認識が出す。
 
 ## 使い方
 
@@ -70,18 +70,16 @@ claude   # 起動したら /tsuzuri-setup と打つ(Codex CLI は codex を起�
 
 | メニュー | すること |
 | --- | --- |
-| 認識 | Soniox か Mac 内かを選ぶ |
-| 直前の録音を認識し直す | 直前の録音を、Soniox か Mac 内でもう一度文字にする |
+| 認識 | WhisperKit か Haas-ja かを選ぶ |
+| 直前の録音を認識し直す | 直前の録音を、もう一度文字にする |
 | 履歴 | 直近の文字。選ぶとコピーする |
 | 辞書の候補(N件)… | Tsuzuri が足すよう勧める語 |
 | 辞書を編集… | 自分の語を足す・直す |
-| 設定… | 録音キー(右⌘・右⌥・fn)・押し方・テーマ・ログイン時の起動・Soniox の API キー |
-
-メニューには、今月の Soniox の使用時間と推定の代金も出る。
+| 設定… | 録音キー(右⌘・右⌥・fn)・押し方・テーマ・ログイン時の起動 |
 
 ## 入れ方
 
-Apple シリコンの Mac(macOS 26)、Xcode 26、Apple Development の証明書(無料の Apple ID でよい。作り方はセットアップが案内する)が要る。Soniox のアカウントは任意で、無ければ Mac の中だけで動く。アプリの画面は日本語。
+Apple シリコンの Mac(macOS 26)、Xcode 26、Apple Development の証明書(無料の Apple ID でよい。作り方はセットアップが案内する)が要る。アプリの画面は日本語。
 
 上のセットアップを Claude Code か Codex で動かす。手で入れたいときは、すべての手順が [SETUP.ja.md](SETUP.ja.md)(英語は [SETUP.md](SETUP.md))にある。更新は `git pull` のあとセットアップを流し直すだけで、アプリをビルドし直し、ほかはそのまま残る。外し方は SETUP.ja.md の付録B。
 

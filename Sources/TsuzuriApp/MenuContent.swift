@@ -71,40 +71,22 @@ struct MenuContent: View {
     var body: some View {
         Text(controller.statusLine)
         Divider()
-        // 認識は印を付けて選ぶ。どちらも話しながら文字が出る(Mac 内は設定で切れる)。違いは通信するかどうか
+        // 貼る文字を作る認識。録音中と文字にしている間は、使っている認識を片付けないよう変えられない
         Picker("認識", selection: Binding(
-            get: { controller.store.localOnly },
-            set: { controller.store.localOnly = $0 }
-        )) {
-            Text("Soniox(通信して認識する。精度が高い)").tag(false)
-            Text("Mac 内(通信しない)").tag(true)
-        }
-        .pickerStyle(.inline)
-        // Mac 内で貼る文字を作る認識。録音中と確定を待つ間は、使っている認識を片付けないよう変えられない
-        Picker("Mac 内の認識", selection: Binding(
             get: { controller.localEngine },
             set: { controller.localEngine = $0 }
         )) {
             ForEach(LocalEngineChoice.allCases, id: \.self) { Text($0.label).tag($0) }
         }
         .disabled(controller.phase != .idle)
-        if let until = controller.fallbackUntil, until > Date(), !controller.store.localOnly {
-            Text("Soniox の失敗のあと、\(until.formatted(date: .omitted, time: .shortened)) まで Mac 内で認識します")
-        }
         if !controller.local.isAvailable {
-            Text("Mac 内の認識: \(controller.local.stateDescription)")
+            Text("認識: \(controller.local.stateDescription)")
         }
-        Text(controller.store.sonioxCostLine)
         Button("直前の文字を貼り付け") { controller.pasteLast() }
             .keyboardShortcut("v", modifiers: [.control, .option, .command])
             .disabled(controller.lastText == nil)
-        Menu("直前の録音を認識し直す") {
-            Button("Soniox で") { controller.reRecognizeLast(locally: false) }
-                .disabled(controller.hasAPIKey != true)
-            Button("Mac 内で(\(controller.local.choice.label))") { controller.reRecognizeLast(locally: true) }
-                .disabled(!controller.local.isAvailable)
-        }
-        .disabled(controller.lastRecording == nil || controller.phase != .idle)
+        Button("直前の録音を認識し直す(\(controller.local.choice.label))") { controller.reRecognizeLast() }
+            .disabled(controller.lastRecording == nil || controller.phase != .idle || !controller.local.isAvailable)
         Menu("履歴") {
             let recent = controller.store.history.suffix(10).reversed()
             if recent.isEmpty {

@@ -4,7 +4,7 @@ import os
 import TsuzuriCore
 import TsuzuriEngines
 
-/// Mac 内の認識。Soniox が失敗したときの予備と、「Mac 内だけ」の切り替え先に使う。
+/// Mac 内の認識。貼る文字を作る。
 /// WhisperKit か Haas-ja を選び、選んだ方だけを読み込む。読み込みに数秒かかるので、起動したら裏で読み込んでおく。モデルは取得しない
 @Observable
 final class LocalRecognizer {

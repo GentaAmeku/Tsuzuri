@@ -10,7 +10,7 @@ struct EvalReportTests {
     ]
 
     func run(_ items: [EvalItem]) -> EvalRun {
-        EvalRun(engine: "soniox", model: "stt-rt-v5", hints: .on, mic: "macbook", createdAt: Date(timeIntervalSince1970: 0), items: items)
+        EvalRun(engine: "haas", model: "Haas-616M-ja-v1.0-Q8_0", hints: .on, mic: "macbook", createdAt: Date(timeIntervalSince1970: 0), items: items)
     }
 
     @Test("中央値は、数が偶数なら真ん中の2つの平均")
@@ -72,6 +72,6 @@ struct EvalReportTests {
             terms: ["Claude Code"]
         )
         let table = EvalReport.markdown([summary])
-        #expect(table.contains("| soniox(stt-rt-v5) | あり | macbook | 0.0% | 100.0% | 0.42秒 | — | 1 | 0 |"))
+        #expect(table.contains("| haas(Haas-616M-ja-v1.0-Q8_0) | あり | macbook | 0.0% | 100.0% | 0.42秒 | — | 1 | 0 |"))
     }
 }

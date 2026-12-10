@@ -22,7 +22,7 @@ let package = Package(
     targets: [
         // 副作用の無い処理。テストの中心
         .target(name: "TsuzuriCore"),
-        // 認識(Soniox・WhisperKit・Haas-ja・Apple)・キーチェーン・音声ファイルなど、OS や外部とやり取りする処理
+        // 認識(WhisperKit・Haas-ja・Apple)・音声ファイルなど、OS や外部とやり取りする処理
         .target(
             name: "TsuzuriEngines",
             dependencies: [

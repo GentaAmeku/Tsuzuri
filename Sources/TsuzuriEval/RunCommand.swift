@@ -11,7 +11,7 @@ struct Run: AsyncParsableCommand {
 
     @OptionGroup var options: EvalOptions
 
-    @Option(help: "認識(soniox / whisperkit / haas / apple-dictation / apple-speech)")
+    @Option(help: "認識(whisperkit / haas / apple-dictation / apple-speech)")
     var engine: Engine
 
     @Option(help: "語のヒント(on / off / both)。apple-speech は受け付けないので無視する")
@@ -28,9 +28,6 @@ struct Run: AsyncParsableCommand {
 
     @Flag(help: "Mac 内の認識のモデルを取得してよい(WhisperKit は約626MB、Apple の日本語モデルはシステムが取得)")
     var allowDownload = false
-
-    @Flag(help: "Soniox に録音を話す速さで流さず、まとめて送る(待ち時間は正しく測れない)")
-    var noPacing = false
 
     func run() async throws {
         let paths = options.paths
@@ -58,13 +55,6 @@ struct Run: AsyncParsableCommand {
     /// 認識ごとの準備(キーの読み出しやモデルの読み込み)を1回だけ行い、文ごとに呼ぶ関数を返す
     func makeTranscriber() async throws -> Transcriber {
         switch engine {
-        case .soniox:
-            let apiKey = try SonioxKeychain.load()
-            let paced = !noPacing
-            return Transcriber(model: "stt-rt-v5") { url, terms in
-                let settings = SonioxSettings(terms: terms, clientReferenceID: "tsuzuri-eval", paceInRealTime: paced)
-                return try await SonioxRealtime.transcribe(samples: try AudioFile.readSamples(from: url), apiKey: apiKey, settings: settings)
-            }
         case .whisperkit:
             let whisper = try await WhisperKitEngine.load(model: whisperModel, allowDownload: allowDownload)
             return Transcriber(model: whisper.model) { url, terms in

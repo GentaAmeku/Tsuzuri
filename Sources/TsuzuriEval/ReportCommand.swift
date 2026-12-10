@@ -24,7 +24,7 @@ struct Report: ParsableCommand {
             runs += runs.map { $0.shaped(by: shaper) }
         }
         guard !runs.isEmpty else {
-            print("結果がありません。先に `swift run tsuzuri-eval run --engine soniox` などを実行してください")
+            print("結果がありません。先に `swift run tsuzuri-eval run --engine haas` などを実行してください")
             return
         }
         let summaries = runs

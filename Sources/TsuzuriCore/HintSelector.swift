@@ -34,7 +34,7 @@ public struct TermUsage: Codable, Sendable, Equatable {
     }
 }
 
-/// Soniox に毎回渡す語を選ぶ(設計書「語のヒントは、費用と上限があるので上位から選ぶ」)。
+/// Mac 内の認識に毎回渡す語を選ぶ(設計書「語のヒントは、使っている語から選ぶ」)。
 /// 本人が固定した語 → 追加して14日以内の語 → 30日間に使われた回数が多い語、の順に上限まで
 public enum HintSelector {
     public static let defaultLimit = 100

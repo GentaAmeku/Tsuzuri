@@ -101,14 +101,12 @@ final class LoginItem {
 
 struct SettingsView: View {
     @Bindable var controller: DictationController
-    @State private var draftKey = ""
-    @State private var keyMessage: String?
     @State private var loginItem = LoginItem()
 
     enum Tab: Hashable {
         case general
         case keys
-        case sonioxAndDictionary
+        case dictionary
     }
 
     @State var tab: Tab = .general
@@ -119,7 +117,7 @@ struct SettingsView: View {
             Picker("", selection: $tab) {
                 Text("一般").tag(Tab.general)
                 Text("キー").tag(Tab.keys)
-                Text("Soniox と辞書").tag(Tab.sonioxAndDictionary)
+                Text("辞書").tag(Tab.dictionary)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -129,7 +127,7 @@ struct SettingsView: View {
             switch tab {
             case .general: generalTab
             case .keys: keysTab
-            case .sonioxAndDictionary: sonioxTab
+            case .dictionary: dictionaryTab
             }
         }
         .frame(width: 560)
@@ -172,7 +170,7 @@ struct SettingsView: View {
                 }
                 Toggle("録音を7日間残す(認識し直しと評価に使う)", isOn: $store.keepAudio)
             }
-            Section("Mac 内の認識") {
+            Section("認識") {
                 Picker("貼る文字を作る認識", selection: $controller.localEngine) {
                     ForEach(LocalEngineChoice.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
@@ -185,7 +183,7 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.orange)
                 }
-                Toggle("Mac 内でも話しながら文字を出す", isOn: $store.localLivePreview)
+                Toggle("話しながら文字を出す", isOn: $store.localLivePreview)
                 Text("途中の文字は Apple の認識で出し、貼る文字は上で選んだ認識で作ります。止めたあと、貼る文字が途中の文字と少し変わることがあります。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -242,27 +240,10 @@ struct SettingsView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Soniox の API キーと辞書
-    private var sonioxTab: some View {
+    /// 辞書
+    private var dictionaryTab: some View {
         @Bindable var store = controller.store
         return Form {
-            Section("Soniox") {
-                LabeledContent("API キー") {
-                    switch controller.hasAPIKey {
-                    case true?: Text("登録済み").foregroundStyle(.green)
-                    case false?: Text("未登録").foregroundStyle(.orange)
-                    case nil: Text("確認中(キーチェーンの画面で「許可」を押してください)").foregroundStyle(.secondary)
-                    }
-                }
-                HStack {
-                    SecureField("新しいキーを貼り付け", text: $draftKey)
-                    Button("保存") { save() }
-                        .disabled(draftKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                if let keyMessage {
-                    Text(keyMessage).font(.caption).foregroundStyle(.secondary)
-                }
-            }
             Section("辞書") {
                 LabeledContent("語の数") {
                     Text("\(controller.dictionary.dictionary.entries.count) 語")
@@ -305,19 +286,6 @@ struct SettingsView: View {
             return "\(key)を押している間だけ録り、離すと止めて貼り付けます。"
         }
     }
-
-    private func save() {
-        let key = draftKey
-        Task {
-            do {
-                try await controller.saveAPIKey(key)
-                draftKey = ""
-                keyMessage = "保存しました"
-            } catch {
-                keyMessage = "保存できませんでした(\(error))"
-            }
-        }
-    }
 }
 
 struct PermissionRow: View {
@@ -346,7 +314,7 @@ extension SettingsWindow {
     /// 動作の確かめ用。設定の窓をタブごとに本物の窓へ出し、中身を PNG に写し取って大きさを書き出す
     static func renderTabs(controller: DictationController, to directory: URL) async {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let tabs: [(String, SettingsView.Tab)] = [("general", .general), ("keys", .keys), ("soniox", .sonioxAndDictionary)]
+        let tabs: [(String, SettingsView.Tab)] = [("general", .general), ("keys", .keys), ("dictionary", .dictionary)]
         for (name, tab) in tabs {
             let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(controller: controller, tab: tab)))
             window.title = "Tsuzuri の設定"

@@ -2,27 +2,6 @@ import Foundation
 import Testing
 @testable import TsuzuriCore
 
-@Suite("途中の文字の組み立て")
-struct TranscriptAssemblerTests {
-    @Test("確定した文字はつなげ、変わりうる文字は応答ごとに入れ替える")
-    func finalAndTentative() {
-        var assembler = TranscriptAssembler()
-        assembler.apply([.init(text: "クロード", isFinal: false)])
-        #expect(assembler.text == "クロード")
-        assembler.apply([.init(text: "Claude", isFinal: true), .init(text: " Code で", isFinal: false)])
-        assembler.apply([.init(text: " Code で", isFinal: true), .init(text: "直して", isFinal: false)])
-        #expect(assembler.finalText == "Claude Code で")
-        #expect(assembler.tentativeText == "直して")
-    }
-
-    @Test("終わりの印は文字に含めない")
-    func dropsMarkers() {
-        var assembler = TranscriptAssembler()
-        assembler.apply([.init(text: "送ってください。", isFinal: true), .init(text: "<fin>", isFinal: true)])
-        #expect(assembler.text == "送ってください。")
-    }
-}
-
 @Suite("貼り付けるかの判断")
 struct PasteDecisionTests {
     @Test("Slack の入力欄には貼る")
@@ -60,12 +39,12 @@ struct PasteDecisionTests {
 @Suite("履歴")
 struct DictationHistoryTests {
     func entry(_ text: String, error: String? = nil, at seconds: Double = 0) -> HistoryEntry {
-        HistoryEntry(date: Date(timeIntervalSince1970: 1_800_000_000 + seconds), app: "com.tinyspeck.slackmacgap", engine: "soniox", raw: text, text: text, error: error)
+        HistoryEntry(date: Date(timeIntervalSince1970: 1_800_000_000 + seconds), app: "com.tinyspeck.slackmacgap", engine: "haas", raw: text, text: text, error: error)
     }
 
     @Test("JSON Lines に書いて読み戻せる")
     func roundTrip() throws {
-        let entries = [entry("Claude Code で直して"), entry("", error: "Soniox につながりませんでした", at: 60)]
+        let entries = [entry("Claude Code で直して"), entry("", error: "Haas-ja で認識できませんでした", at: 60)]
         let lines = try DictationHistory.encode(entries)
         #expect(lines.split(separator: "\n").count == 2)
         #expect(DictationHistory.decode(lines) == entries)
