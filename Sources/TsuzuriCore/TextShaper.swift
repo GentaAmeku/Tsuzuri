@@ -16,13 +16,19 @@ public struct TextShaper: Sendable {
     }
 
     public func shape(_ text: String) -> String {
+        shapeReporting(text).text
+    }
+
+    /// 整えて、辞書の置き換えで直した所も返す(語ごとの成績に数えるため)
+    public func shapeReporting(_ text: String) -> (text: String, replacements: [TermReplacer.Replacement]) {
         var shaped = Normalizer.normalize(text)
         shaped = FillerRemover.remove(fillers, from: shaped)
-        shaped = replacer.replace(shaped)
+        let replaced = replacer.replaceReporting(shaped)
+        shaped = replaced.text
         if waObunSpacing {
             shaped = WaObunSpacing.apply(shaped)
         }
-        return shaped
+        return (shaped, replaced.replacements)
     }
 
     /// 話している途中の文字を、貼る文字と同じ規則で整える。確定した文字とまだ変わりうる文字をつないで整え、

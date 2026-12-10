@@ -24,12 +24,16 @@ public enum DictionaryEditing {
         case unusableFrom(surface: String, from: String)
         /// 別の語の表記を、置き換え元にしている(保存はできるが、その語を書き換えてしまう)
         case fromIsAnotherSurface(surface: String, from: String)
+        /// 同じ語とみなせるのに、別の語になっている(大文字と小文字・空白などの違いだけ)。まとめると効き目がそろう
+        case sameTerm([String])
+        /// 同じ置き換え元を、2つの語が持っている(どちらに直るかが決まらない)
+        case sharedFrom(from: String, surfaces: [String])
 
         /// 保存を止めるか
         public var blocksSaving: Bool {
             switch self {
             case .emptySurface, .duplicateSurface: true
-            case .unusableFrom, .fromIsAnotherSurface: false
+            case .unusableFrom, .fromIsAnotherSurface, .sameTerm, .sharedFrom: false
             }
         }
 
@@ -39,6 +43,8 @@ public enum DictionaryEditing {
             case let .duplicateSurface(surface): "「\(surface)」が2つあります"
             case let .unusableFrom(surface, from): "「\(surface)」の置き換え元「\(from)」は漢字・ひらがなを含むので、置き換えに使いません"
             case let .fromIsAnotherSurface(surface, from): "「\(surface)」の置き換え元「\(from)」は、別の語の表記です。その語まで書き換えます"
+            case let .sameTerm(surfaces): "\(surfaces.map { "「\($0)」" }.joined(separator: "と"))は同じ語です。1つにまとめると、効き目もまとめて数えます"
+            case let .sharedFrom(from, surfaces): "置き換え元「\(from)」を\(surfaces.map { "「\($0)」" }.joined(separator: "と"))が持っています"
             }
         }
     }
@@ -67,6 +73,21 @@ public enum DictionaryEditing {
                 }
             }
         }
+        for group in DictionaryTerms.sameTermGroups(entries) where Set(group).count == group.count {
+            issues.append(.sameTerm(group))
+        }
+        var owners: [String: [String]] = [:]
+        var order: [String] = []
+        for entry in entries {
+            for from in Set(entry.from.map(DictionaryTerms.key)) where !from.isEmpty {
+                if owners[from] == nil { order.append(from) }
+                owners[from, default: []].append(entry.surface)
+            }
+        }
+        for from in order where (owners[from]?.count ?? 0) > 1 {
+            let original = entries.lazy.flatMap(\.from).first { DictionaryTerms.key($0) == from } ?? from
+            issues.append(.sharedFrom(from: original, surfaces: owners[from]!))
+        }
         return issues
     }
 
@@ -89,11 +110,12 @@ public enum DictionaryEditing {
         guard !surface.isEmpty else { return (entries, .empty) }
         let readings = parseList(misheard).filter { $0 != surface }
         var entries = entries
-        if let index = entries.firstIndex(where: { $0.surface == surface }) {
+        // 大文字と小文字などの違いだけなら同じ語とみなし、新しい語を作らない
+        if let index = DictionaryTerms.index(of: surface, in: entries) {
             let entry = entries[index]
             let added = readings.filter { !entry.from.contains($0) }
             guard !added.isEmpty else { return (entries, .unchanged) }
-            entries[index] = DictionaryEntry(surface: entry.surface, from: entry.from + added, hint: entry.hint, pinned: entry.pinned, source: entry.source)
+            entries[index] = entry.with(from: entry.from + added)
             return (entries, .extended)
         }
         entries.append(DictionaryEntry(surface: surface, from: readings, hint: true, pinned: false, source: .manual))

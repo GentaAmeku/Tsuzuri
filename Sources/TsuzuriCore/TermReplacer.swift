@@ -11,13 +11,14 @@ public struct TermReplacer: Sendable {
     struct Rule: @unchecked Sendable {
         let pattern: NSRegularExpression
         let surface: String
+        let from: String
     }
 
     let rules: [Rule]
 
     public init(entries: [DictionaryEntry]) {
         rules = entries.flatMap { entry in
-            entry.from.compactMap { from in Self.pattern(for: from).map { Rule(pattern: $0, surface: entry.surface) } }
+            entry.from.compactMap { from in Self.pattern(for: from).map { Rule(pattern: $0, surface: entry.surface, from: from) } }
         }
     }
 
@@ -75,24 +76,40 @@ public struct TermReplacer: Sendable {
         last.isKatakana ? "(?![\\p{Katakana}ー])" : latinAfter
     }
 
+    /// 置き換えた所。どの語へ、どの置き換え元(化けた表記)で直したか
+    public struct Replacement: Equatable, Sendable {
+        public let surface: String
+        public let from: String
+    }
+
     /// 重なる当たりは長いものを先に採り、1回で置き換える(置き換えた後の文字を、別の語がもう一度直さないように)
     public func replace(_ text: String) -> String {
+        replaceReporting(text).text
+    }
+
+    /// 置き換えて、置き換えた所も返す(語ごとの成績に数えるため)
+    public func replaceReporting(_ text: String) -> (text: String, replacements: [Replacement]) {
         let whole = NSRange(text.startIndex..., in: text)
-        var matches: [(range: NSRange, surface: String)] = []
+        var matches: [(range: NSRange, rule: Rule)] = []
         for rule in rules {
             for match in rule.pattern.matches(in: text, range: whole) {
-                matches.append((match.range, rule.surface))
+                matches.append((match.range, rule))
             }
         }
-        var chosen: [(range: NSRange, surface: String)] = []
+        var chosen: [(range: NSRange, rule: Rule)] = []
         for match in matches.sorted(by: { ($0.range.length, -$0.range.location) > ($1.range.length, -$1.range.location) })
         where !chosen.contains(where: { NSIntersectionRange($0.range, match.range).length > 0 }) {
             chosen.append(match)
         }
         let result = NSMutableString(string: text)
+        var replacements: [Replacement] = []
         for match in chosen.sorted(by: { $0.range.location > $1.range.location }) {
-            result.replaceCharacters(in: match.range, with: match.surface)
+            // 同じ字に置き換えるだけ(表記どおりに出た)なら、直したことにしない
+            if result.substring(with: match.range) != match.rule.surface {
+                replacements.insert(Replacement(surface: match.rule.surface, from: match.rule.from), at: 0)
+            }
+            result.replaceCharacters(in: match.range, with: match.rule.surface)
         }
-        return result as String
+        return (result as String, replacements)
     }
 }
