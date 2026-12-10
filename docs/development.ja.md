@@ -92,13 +92,21 @@ swift run tsuzuri-eval suggest
 swift build && .build/debug/TsuzuriApp --render-hud /tmp/tsuzuri-hud
 ```
 
+辞書の窓(語・候補)と直す窓も同じように描き出せる。本人の辞書を写さないよう、見本の辞書を置いた場所を `CFFIXED_USER_HOME` で渡す。`--select` で右に詳しく出す語を選べる
+
+```bash
+CFFIXED_USER_HOME=<見本の場所> .build/debug/TsuzuriApp --render-dictionary /tmp/tsuzuri-dict --select Gemini
+```
+
+`dictionary-words.png`・`dictionary-candidates.png`・`fix-selection.png`・`fix-context.png` を書き出す
+
 ## フォルダ
 
 | 場所 | 中身 |
 | --- | --- |
 | `Sources/TsuzuriCore` | 副作用の無い処理(文字誤り率・用語正答率・集計・右⌘の状態・履歴・整える規則・置き換え・ヒントの選び方・候補の拾い方と除き方・候補の貯め方・Mac 内に渡す長い録音の区切り方・`speech worker` とやり取りする形)。テストの中心 |
 | `Sources/TsuzuriEngines` | WhisperKit・Haas-ja(`speech worker` の起動とやり取り)・Apple の認識・Apple Foundation Models(読みの提案・候補の洗い出し)・マイク・音声ファイル |
-| `Sources/TsuzuriApp` | メニューバーのアプリ(右⌘の検知・録音中の表示・貼り付け・設定・履歴・辞書の窓・候補の窓) |
+| `Sources/TsuzuriApp` | メニューバーのアプリ(右⌘の検知・録音中の表示・貼り付け・設定・履歴・辞書の窓(候補も含む)・直す窓) |
 | `Sources/TsuzuriEvalKit` | 評価セットと結果の読み書き |
 | `Sources/TsuzuriEval` | 評価用の CLI(`tsuzuri-eval`) |
 | `Tools/Qwen3Eval` | Qwen3-ASR の評価(speech-swift を使う別のパッケージ) |

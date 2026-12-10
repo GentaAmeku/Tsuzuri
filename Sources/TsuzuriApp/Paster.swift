@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Carbon
 import TsuzuriCore
 
 /// クリップボードを借りて ⌘V で貼り、0.3秒後に元の中身へ戻す(設計書「貼り付けはクリップボードを借りて、すぐ戻す」)
@@ -9,6 +10,8 @@ enum Paster {
         case clipboardOnly
         /// 止めたときと違うアプリが前に来ていたので、貼らずにクリップボードに残した
         case appChanged
+        /// 貼る直前に安全な入力(パスワード欄など)が有効だったので、貼らなかった(クリップボードも元のまま)
+        case secureInput
     }
 
     /// クリップボード履歴のアプリに残さないための印(nspasteboard.org)
@@ -20,9 +23,13 @@ enum Paster {
     ]
     static let restoreDelay = Duration.milliseconds(300)
 
-    /// - Parameter target: 止めたときにいちばん前にあったアプリ。違うアプリが前に来ていたら貼らない(nil なら確かめない)
-    static func paste(_ text: String, target: pid_t? = nil) async -> Outcome {
+    /// - Parameters:
+    ///   - target: 止めたときにいちばん前にあったアプリ。違うアプリが前に来ていたら貼らない(nil なら確かめない)
+    ///   - refuseSecureInput: 安全な入力が有効なら貼らない。クリップボードに触る前と、⌘V を送る直前の両方で確かめる
+    ///     (直す窓の貼り直しで使う。その間のアクセシビリティの呼び出しの間に、パスワード欄へ移ることがあるため)
+    static func paste(_ text: String, target: pid_t? = nil, refuseSecureInput: Bool = false) async -> Outcome {
         let pasteboard = NSPasteboard.general
+        if refuseSecureInput, !PasteBack.mayPasteNow(secureInput: IsSecureEventInputEnabled()) { return .secureInput }
         let front = NSWorkspace.shared.frontmostApplication
         let appChanged = target.map { $0 != front?.processIdentifier } ?? false
         let decision = PasteDecision.decide(focus: appChanged ? nil : focusedElement(), appBundleID: front?.bundleIdentifier, appChanged: appChanged)
@@ -38,6 +45,14 @@ enum Paster {
         item.setData(Data(), forType: transientType)
         pasteboard.writeObjects([item])
         let ours = pasteboard.changeCount
+        // ⌘V を送る直前にもう一度確かめる。有効なら送らず、借りたクリップボードを元へ戻す
+        if refuseSecureInput, !PasteBack.mayPasteNow(secureInput: IsSecureEventInputEnabled()) {
+            if pasteboard.changeCount == ours {
+                pasteboard.clearContents()
+                if !saved.isEmpty { pasteboard.writeObjects(saved) }
+            }
+            return .secureInput
+        }
         sendCommandV()
         try? await Task.sleep(for: restoreDelay)
         // 戻す前に本人が別のものをコピーしていたら、戻さない

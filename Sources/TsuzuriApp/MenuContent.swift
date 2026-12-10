@@ -85,6 +85,8 @@ struct MenuContent: View {
         Button("直前の文字を貼り付け") { controller.pasteLast() }
             .keyboardShortcut("v", modifiers: [.control, .option, .command])
             .disabled(controller.lastText == nil)
+        Button("誤りを直して辞書に入れる…") { controller.fixSelection(fromMenu: true) }
+            .disabled(controller.phase != .idle || controller.lastText == nil)
         Button("直前の録音を認識し直す(\(controller.local.choice.label))") { controller.reRecognizeLast() }
             .disabled(controller.lastRecording == nil || controller.phase != .idle || !controller.local.isAvailable)
         Menu("履歴") {

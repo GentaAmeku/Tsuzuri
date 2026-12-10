@@ -95,35 +95,10 @@ final class CandidateWindowModel {
     }
 }
 
-final class CandidateWindow {
-    private let store: CandidateStore
-    private var window: NSWindow?
-
-    init(store: CandidateStore) {
-        self.store = store
-    }
-
-    func show() {
-        let window = window ?? makeWindow()
-        self.window = window
-        NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
-    }
-
-    private func makeWindow() -> NSWindow {
-        let model = CandidateWindowModel(store: store)
-        let window = NSWindow(contentViewController: NSHostingController(rootView: CandidateWindowView(model: model)))
-        window.title = "辞書の候補"
-        window.styleMask = [.titled, .closable, .resizable, .miniaturizable]
-        window.setContentSize(NSSize(width: 860, height: 520))
-        window.isReleasedWhenClosed = false
-        window.center()
-        return window
-    }
-}
-
-struct CandidateWindowView: View {
+/// 辞書の窓の「候補」(段階5で、別の窓から辞書の窓の中へ移した)
+struct CandidateListView: View {
     @Bindable var model: CandidateWindowModel
+    let dictionary: DictionaryStore
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -153,7 +128,7 @@ struct CandidateWindowView: View {
                         .id(message)
                         .transition(.opacity.combined(with: .offset(y: 6)))
                 } else {
-                    Text("入れた語は「辞書を編集…」でいつでも直せます").font(.caption).foregroundStyle(.secondary)
+                    Text("入れた語は左の「語」でいつでも直せます").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 if !model.showsDiscarded {
@@ -166,7 +141,6 @@ struct CandidateWindowView: View {
             }
         }
         .padding(16)
-        .frame(minWidth: 760, minHeight: 360)
         .animation(.easeOut(duration: 0.25), value: model.message)
     }
 
@@ -188,7 +162,7 @@ struct CandidateWindowView: View {
             Toggle("", isOn: model.binding(item, \.checked)).labelsHidden()
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    Text(item.heard).strikethrough().foregroundStyle(.red)
+                    Text(item.heard).strikethrough().foregroundStyle(.red).fixedSize()
                     Text("→").foregroundStyle(.secondary)
                     TextField("正しい表記", text: model.binding(item, \.surface))
                         .textFieldStyle(.roundedBorder)
@@ -203,6 +177,15 @@ struct CandidateWindowView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                if let misfire = item.misfireOf {
+                    Text("ヒントの誤爆から: 貼った文では「\(misfire)」と出た所")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize()
+                }
+                Text(destination(for: model.draft(for: item).surface))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             Spacer()
             Picker("", selection: model.binding(item, \.mode)) {
@@ -240,6 +223,15 @@ struct CandidateWindowView: View {
         }
     }
 
+    /// どの語に入るか。表記がすでに辞書にある語なら、その語に足す
+    private func destination(for surface: String) -> String {
+        let entries = dictionary.dictionary.entries
+        if let index = DictionaryTerms.index(of: surface, in: entries) {
+            return "辞書にある「\(entries[index].surface)」に足します"
+        }
+        return "新しい語として入れます"
+    }
+
     /// バンドル ID からアプリの名前を引く。見つからなければ ID のまま
     static func appName(_ bundleID: String) -> String {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return bundleID }
@@ -247,18 +239,3 @@ struct CandidateWindowView: View {
     }
 }
 
-extension CandidateWindow {
-    /// 動作の確かめ用。候補の窓を本物の窓に出し、中身を PNG に写し取る
-    static func render(store: CandidateStore, to directory: URL) async {
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let model = CandidateWindowModel(store: store)
-        let window = NSWindow(contentViewController: NSHostingController(rootView: CandidateWindowView(model: model)))
-        window.styleMask = [.titled, .closable, .resizable]
-        window.setContentSize(NSSize(width: 900, height: 420))
-        window.center()
-        window.orderFront(nil)
-        try? await Task.sleep(for: .milliseconds(900))
-        try? window.contentView?.pngSnapshot()?.write(to: directory.appending(path: "candidates.png"))
-        window.close()
-    }
-}

@@ -52,6 +52,15 @@ final class CandidateStore {
         }
     }
 
+    /// ヒントの誤爆から挙げた候補を貯める。表記の案は取り出した語のままにし、本人が窓で直す
+    func addMisfires(_ findings: [HintMisfire.Finding], app: String?) {
+        for finding in findings {
+            guard case let .misfire(plain) = finding.verdict else { continue }
+            let candidate = SuggestionCandidate(heard: plain, surfaces: [plain], before: finding.before, after: finding.after)
+            update(CandidateBook.merging([candidate], app: app, at: Date(), into: file, misfireOf: finding.surface))
+        }
+    }
+
     /// 捨てる。同じ組は二度出さない
     func discard(_ id: DiscardedPair) {
         update(CandidateBook.discarding(id, from: file))

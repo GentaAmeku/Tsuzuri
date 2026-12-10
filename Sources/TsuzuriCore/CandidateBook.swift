@@ -33,8 +33,10 @@ public struct StoredCandidate: Codable, Sendable, Hashable, Identifiable {
     public var app: String?
     public var count: Int
     public var lastSeen: Date
+    /// ヒントの誤爆から挙げたとき、貼った文で代わりに出ていた辞書の語
+    public var misfireOf: String?
 
-    public init(heard: String, surfaces: [String], before: String, after: String, app: String?, count: Int, lastSeen: Date) {
+    public init(heard: String, surfaces: [String], before: String, after: String, app: String?, count: Int, lastSeen: Date, misfireOf: String? = nil) {
         self.heard = heard
         self.surfaces = surfaces
         self.before = before
@@ -42,6 +44,7 @@ public struct StoredCandidate: Codable, Sendable, Hashable, Identifiable {
         self.app = app
         self.count = count
         self.lastSeen = lastSeen
+        self.misfireOf = misfireOf
     }
 
     public var id: DiscardedPair { DiscardedPair(heard: heard, surface: surfaces[0]) }
@@ -50,7 +53,7 @@ public struct StoredCandidate: Codable, Sendable, Hashable, Identifiable {
 /// 候補を貯める・捨てる・入れたことを残す(設計書「選ぶ: 候補の窓で、入れるか捨てるかを決める」)
 public enum CandidateBook {
     /// 洗い出しの結果を貯める。同じ組は回数を足し、前後の文と貼った先を最後のものにする。捨てた組・入れた組は足さない
-    public static func merging(_ candidates: [SuggestionCandidate], app: String?, at date: Date, into file: CandidatesFile) -> CandidatesFile {
+    public static func merging(_ candidates: [SuggestionCandidate], app: String?, at date: Date, into file: CandidatesFile, misfireOf: String? = nil) -> CandidatesFile {
         var file = file
         let settled = file.settled
         for candidate in candidates {
@@ -62,11 +65,12 @@ public enum CandidateBook {
                 file.items[index].after = candidate.after
                 file.items[index].app = app
                 file.items[index].lastSeen = date
+                if let misfireOf { file.items[index].misfireOf = misfireOf }
             } else {
                 file.items.append(StoredCandidate(
                     heard: candidate.heard, surfaces: candidate.surfaces,
                     before: candidate.before, after: candidate.after,
-                    app: app, count: 1, lastSeen: date
+                    app: app, count: 1, lastSeen: date, misfireOf: misfireOf
                 ))
             }
         }
@@ -105,23 +109,12 @@ public enum CandidateBook {
     }
 }
 
-/// 候補を辞書に入れる(設計書「選ぶ」の表)
+/// 候補を辞書に入れる(設計書「選ぶ」の表)。表記の案がすでに辞書にある語(大文字と小文字などの違いを除いて同じ)なら、その語に足す
 public enum DictionaryInsertion {
     /// 入れたあとの辞書の語。何も足さないとき(ヒントだけで、表記がすでに辞書にある)は nil
     public static func insert(heard: String, surface: String, mode: InsertionMode, into entries: [DictionaryEntry]) -> [DictionaryEntry]? {
-        let surface = surface.trimmingCharacters(in: .whitespaces)
-        guard !surface.isEmpty else { return nil }
-        // 置き換え元にできない字の種類(漢字・かな)は、選ばれてもヒントだけにする
-        let replaces = mode == .replace && TermReplacer.kind(of: heard) != .unsupported
-        var entries = entries
-        if let index = entries.firstIndex(where: { $0.surface == surface }) {
-            guard replaces else { return nil }
-            let entry = entries[index]
-            guard !entry.from.map(CandidateFilter.compact).contains(CandidateFilter.compact(heard)) else { return nil }
-            entries[index] = DictionaryEntry(surface: entry.surface, from: entry.from + [heard], hint: entry.hint, pinned: entry.pinned, source: entry.source)
-            return entries
-        }
-        entries.append(DictionaryEntry(surface: surface, from: replaces ? [heard] : [], hint: true, pinned: false, source: .auto))
-        return entries
+        guard let result = DictionaryFix.apply(heard: heard, surface: surface, mode: mode, source: .auto, to: entries),
+              result.outcome != .unchanged else { return nil }
+        return result.entries
     }
 }

@@ -222,14 +222,17 @@ struct HintSelectorTests {
             "Biome": TermUsage(addedAt: now.addingTimeInterval(-3 * day))
         ]
         let selected = HintSelector.select(entries: entries, usage: usage, now: now, calendar: calendar)
-        #expect(selected == ["Codex", "Biome", "Slack", "Vitest"])
+        // Vitest は固定でも14日以内の追加でもなく、30日使われていないので休む
+        #expect(selected == ["Codex", "Biome", "Slack"])
     }
 
     @Test("上限を超えたら切り、ヒントに使わない語は入れない")
     func limitAndHintFlag() {
         let entries = [entry("Slack"), entry("Notion", hint: false), entry("Jira")]
-        #expect(HintSelector.select(entries: entries, usage: [:], now: now, limit: 1, calendar: calendar) == ["Slack"])
-        #expect(!HintSelector.select(entries: entries, usage: [:], now: now, calendar: calendar).contains("Notion"))
+        let recent = TermUsage(addedAt: now.addingTimeInterval(-day))
+        let usage = ["Slack": recent, "Notion": recent, "Jira": recent]
+        #expect(HintSelector.select(entries: entries, usage: usage, now: now, limit: 1, calendar: calendar) == ["Slack"])
+        #expect(!HintSelector.select(entries: entries, usage: usage, now: now, calendar: calendar).contains("Notion"))
     }
 
     @Test("30日より前に使った回数は数えない")
