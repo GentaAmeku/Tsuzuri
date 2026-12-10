@@ -314,6 +314,9 @@ final class DictationController {
             hud.notice(submit ? "入力欄が無いので、送らずにクリップボードに残しました" : "入力欄が無いので、クリップボードに残しました")
         case .appChanged:
             hud.notice(submit ? "貼る前にアプリが替わったので、送らずにクリップボードに残しました" : "貼る前にアプリが替わったので、クリップボードに残しました")
+        case .secureInput:
+            // refuseSecureInput を付けていないので、ここへは来ない
+            break
         }
         candidates.scan(shaped, app: app)
         checkMisfires(raw: text, shaped: shapedResult, samples: samples, hints: hints, app: app)
@@ -474,9 +477,10 @@ final class DictationController {
         guard selection.stillSelected(current) else {
             return hud.notice(added + "。選んだ所が変わっていたので、貼り直していません")
         }
-        switch await Paster.paste(result.surface, target: target.processIdentifier) {
+        switch await Paster.paste(result.surface, target: target.processIdentifier, refuseSecureInput: true) {
         case .pasted: hud.notice(added + "。選んだ所も直しました")
         case .clipboardOnly, .appChanged: hud.notice(added + "。直した表記はクリップボードに残しました")
+        case .secureInput: hud.notice(added + "。安全な入力の間なので、貼り直していません")
         }
     }
 

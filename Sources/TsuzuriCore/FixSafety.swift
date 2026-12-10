@@ -29,6 +29,12 @@ public enum PasteBack {
               let range = original.range else { return false }
         return current.range == range
     }
+
+    /// 貼り直しの副作用(クリップボードに置く・⌘V を送る)の直前に、貼ってよいか。
+    /// 選んだ所を確かめたあとでも、安全な入力(パスワード欄など)が有効になっていれば貼らない
+    public static func mayPasteNow(secureInput: Bool) -> Bool {
+        !secureInput
+    }
 }
 
 /// 直すキーを押したとき、使うアプリで選んだ字をどう扱うか。

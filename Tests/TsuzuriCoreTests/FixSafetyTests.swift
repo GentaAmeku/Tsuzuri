@@ -50,6 +50,15 @@ struct PasteBackTests {
         // 別の欄の、たまたま同じ範囲
         #expect(!PasteBack.canPaste(original: original, current: original, sameElement: false))
     }
+
+    @Test("選んだ所を確かめたあとでも、⌘V を送る直前に安全な入力が有効なら貼らない")
+    func secureInputJustBeforePaste() {
+        // 読み直しでは同じ所と確かめられた
+        #expect(PasteBack.canPaste(original: original, current: original, sameElement: true))
+        // その後の確かめで安全な入力に替わっていたら、貼らない
+        #expect(!PasteBack.mayPasteNow(secureInput: true))
+        #expect(PasteBack.mayPasteNow(secureInput: false))
+    }
 }
 
 @Suite("直すキーを押したときの選んだ字の扱い")
