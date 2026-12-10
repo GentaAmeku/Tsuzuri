@@ -118,11 +118,13 @@ final class DictionaryStore {
     }
 
     /// 例: 語の前後20字(候補と同じ長さ。文の全体は残さない)
+    /// 語の見つけ方は使われた回数と同じ(`TermMatcher`)。【】の中は文に出たままの字
     static func example(of surface: String, in text: String) -> String? {
-        guard let range = text.range(of: surface) else { return nil }
-        let before = text[..<range.lowerBound].suffix(CandidateFilter.contextLength)
-        let after = text[range.upperBound...].prefix(CandidateFilter.contextLength)
-        return "…\(before)【\(surface)】\(after)…"
+        let characters = Array(text)
+        guard let range = TermMatcher.matches(of: [surface], in: characters).first?.range else { return nil }
+        let before = String(characters[max(0, range.lowerBound - CandidateFilter.contextLength)..<range.lowerBound])
+        let after = String(characters[range.upperBound..<min(characters.count, range.upperBound + CandidateFilter.contextLength)])
+        return "…\(before)【\(String(characters[range]))】\(after)…"
     }
 
     /// 直す窓から辞書に入れる。辞書のファイルは書く直前に読み直し、すでにある語ならその語に足す
@@ -175,18 +177,13 @@ final class DictionaryStore {
         writeUsage()
     }
 
-    enum SaveError: Error, CustomStringConvertible {
-        case changedOnDisk
-
-        var description: String {
-            "編集を始めたあとに、辞書のファイルが別のところで直されました。読み直してから、もう一度直してください"
-        }
-    }
-
     /// 編集画面の中身で、辞書のファイルを丸ごと書き換える。書く直前に更新日時を見て、
-    /// 編集を始めた時点(`base`)から変わっていたら書かない(手で直した中身を消さないため)
+    /// 編集を始めた時点(`base`)から変わっていたら書かない(手で直した中身を消さないため)。
+    /// ファイルが読めない間も書かない(前に読めた古い中身で、手で直しかけたファイルを上書きしないため)
     func save(entries: [DictionaryEntry], fillers: [String], base: Date?) throws {
-        guard modificationDate == base else { throw SaveError.changedOnDisk }
+        if let refusal = DictionarySaveGuard.check(loadFailed: loadError != nil, base: base, current: modificationDate) {
+            throw refusal
+        }
         let file = DictionaryFile(version: dictionary.version, entries: entries, fillers: fillers)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]

@@ -236,7 +236,7 @@ final class DictionaryModel {
     func addVariant(to entry: DictionaryEntry, _ text: String) {
         let variant = text.trimmingCharacters(in: .whitespaces)
         guard !variant.isEmpty else { return }
-        guard !entry.from.map(DictionaryTerms.key).contains(DictionaryTerms.key(variant)) else {
+        guard !DictionaryTerms.isCovered(variant, by: entry.from) else {
             message = "「\(variant)」はもうあります"
             return
         }

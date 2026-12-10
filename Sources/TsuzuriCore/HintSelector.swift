@@ -253,19 +253,8 @@ public enum HintSelector {
     }
 
     /// 整えたあとの文字に、辞書の語が何回出たか(使われた回数として数える)。
-    /// 長い語から数え、その中の短い語(Claude Code の中の Claude)は数えない
+    /// 大文字小文字と語の境目は `TermMatcher` の決まりで見る(node は Node に数え、NodeJS の Node は数えない)
     public static func occurrences(of surfaces: [String], in text: String) -> [String: Int] {
-        var counts: [String: Int] = [:]
-        var taken: [Range<String.Index>] = []
-        for surface in Set(surfaces).sorted(by: { $0.count > $1.count }) where !surface.isEmpty {
-            var start = text.startIndex
-            while let found = text.range(of: surface, range: start..<text.endIndex) {
-                start = found.upperBound
-                guard !taken.contains(where: { $0.overlaps(found) }) else { continue }
-                taken.append(found)
-                counts[surface, default: 0] += 1
-            }
-        }
-        return counts
+        TermMatcher.counts(of: surfaces, in: text)
     }
 }

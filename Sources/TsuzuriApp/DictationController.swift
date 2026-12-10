@@ -420,9 +420,14 @@ final class DictationController {
             if fromMenu { try? await Task.sleep(for: .milliseconds(150)) }
             let target = NSWorkspace.shared.frontmostApplication
             let ours = target?.processIdentifier == ProcessInfo.processInfo.processIdentifier
-            var selected = ours ? nil : await SelectionReader.read()?.trimmingCharacters(in: .whitespacesAndNewlines)
+            var selection: SelectionReader.Selection?
+            if !ours, let pid = target?.processIdentifier {
+                selection = await SelectionReader.read(pid: pid)
+            }
+            var selected = selection?.text.trimmingCharacters(in: .whitespacesAndNewlines)
             if let text = selected, text.isEmpty || text.count > FixModel.maximumSelection || text.contains(where: \.isNewline) {
                 selected = nil
+                selection = nil
             }
             dictionary.reloadIfChanged()
             let context = lastDelivered ?? lastText
@@ -430,7 +435,6 @@ final class DictationController {
                 return hud.notice("直す字を選んでから押してください")
             }
             let model = FixModel(heard: selected ?? "", context: context, fromSelection: selected != nil, dictionary: dictionary)
-            let targetPID = ours ? nil : target?.processIdentifier
             model.onFinish = { [weak self] result in
                 guard let self else { return }
                 self.fixPanel.close()
@@ -438,24 +442,29 @@ final class DictationController {
                     target?.activate()
                     return
                 }
-                Task { await self.finishFix(result, model: model, target: target, targetPID: targetPID) }
+                Task { await self.finishFix(result, model: model, target: target, selection: selection) }
             }
             fixPanel.show(model)
         }
     }
 
-    /// 入れたあと、元のアプリに戻し、選んだままの所に正しい表記を貼る。戻れなければ貼らずにクリップボードに残す
-    private func finishFix(_ result: DictionaryFix.Result, model: FixModel, target: NSRunningApplication?, targetPID: pid_t?) async {
+    /// 入れたあと、元のアプリに戻し、選んだままの所に正しい表記を貼る。戻れなければ貼らずにクリップボードに残す。
+    /// 貼る直前に選んだ所を読み直し、同じ欄の同じ所がまだ選ばれていなければ貼らない(別の欄や別の選択を上書きしないため)
+    private func finishFix(_ result: DictionaryFix.Result, model: FixModel, target: NSRunningApplication?, selection: SelectionReader.Selection?) async {
         let added = switch result.outcome {
         case .added: "「\(result.surface)」を辞書に足しました"
         case .extended: "「\(model.heard)」を「\(result.surface)」に足しました"
         case .unchanged: "「\(result.surface)」はもう辞書にあります"
         }
-        guard model.fromSelection, let target, target.activate() else {
+        guard model.fromSelection, let selection, let target, target.activate() else {
             return hud.notice(added + "。次の音声入力から効きます")
         }
         try? await Task.sleep(for: .milliseconds(250))
-        switch await Paster.paste(result.surface, target: targetPID) {
+        let current = await SelectionReader.read(pid: target.processIdentifier)
+        guard selection.stillSelected(current) else {
+            return hud.notice(added + "。選んだ所が変わっていたので、貼り直していません")
+        }
+        switch await Paster.paste(result.surface, target: target.processIdentifier) {
         case .pasted: hud.notice(added + "。選んだ所も直しました")
         case .clipboardOnly, .appChanged: hud.notice(added + "。直した表記はクリップボードに残しました")
         }

@@ -8,33 +8,77 @@ import TsuzuriEngines
 /// 使うアプリで選ばれた字を読む(設計書「誤りに気づいたときに直す(段階5)」)。
 /// アクセシビリティ API の選ばれた文字の属性で読み、読めないアプリ(Electron 製など)ではクリップボードを借りて ⌘C で読み、すぐ戻す
 enum SelectionReader {
-    static func read() async -> String? {
-        if let text = accessibilitySelection(), !text.isEmpty { return text }
-        return await copySelection()
+    /// 読んだ選択。貼り直す直前に同じ所かを確かめるため、入力欄の要素と範囲も残す
+    struct Selection {
+        let text: String
+        let anchor: SelectionAnchor
+        /// アクセシビリティで読めたときの入力欄
+        let element: AXUIElement?
+
+        /// 貼る直前に読み直した選択と比べ、同じ所がまだ選ばれているか
+        func stillSelected(_ current: Selection?) -> Bool {
+            let sameElement = element.map { original in current?.element.map { CFEqual(original, $0) } ?? false }
+            return PasteBack.canPaste(original: anchor, current: current?.anchor, sameElement: sameElement)
+        }
     }
 
-    static func accessibilitySelection() -> String? {
+    /// - Parameter pid: 読むアプリ(いちばん前のアプリ)。⌘C で読むとき、待つ間に前のアプリが替わっていないかを見る
+    static func read(pid: pid_t) async -> Selection? {
+        if let selection = accessibilitySelection(pid: pid), !selection.text.isEmpty { return selection }
+        guard let text = await copySelection(pid: pid) else { return nil }
+        return Selection(text: text, anchor: SelectionAnchor(pid: pid, text: text, range: nil), element: nil)
+    }
+
+    static func accessibilitySelection(pid: pid_t) -> Selection? {
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.3)
         var focused: CFTypeRef?
         guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
               let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return nil }
+        let element = focused as! AXUIElement
+        var owner: pid_t = 0
+        guard AXUIElementGetPid(element, &owner) == .success, owner == pid else { return nil }
         var selected: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(focused as! AXUIElement, kAXSelectedTextAttribute as CFString, &selected) == .success else { return nil }
-        return selected as? String
+        guard AXUIElementCopyAttributeValue(element, kAXSelectedTextAttribute as CFString, &selected) == .success,
+              let text = selected as? String else { return nil }
+        // 範囲が読めないと、貼る直前に同じ所かを確かめられない(その場合は貼らない)
+        var rangeValue: CFTypeRef?
+        var range: Range<Int>?
+        if AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &rangeValue) == .success,
+           let rangeValue, CFGetTypeID(rangeValue) == AXValueGetTypeID() {
+            var cfRange = CFRange()
+            if AXValueGetValue(rangeValue as! AXValue, .cfRange, &cfRange) {
+                range = cfRange.location..<(cfRange.location + cfRange.length)
+            }
+        }
+        return Selection(text: text, anchor: SelectionAnchor(pid: pid, text: text, range: range), element: element)
     }
 
-    /// ⌘C を送って選んだ字を写し、元の中身へ戻す。何も選ばれていなければ nil
-    static func copySelection() async -> String? {
+    static let copyTimeout = Duration.milliseconds(300)
+    static let copyPollInterval = Duration.milliseconds(20)
+
+    /// ⌘C を送って選んだ字を写し、元の中身へ戻す。何も選ばれていなければ nil。
+    /// 変化が自分の ⌘C によるものと確かめられないとき(2回以上変わった・前のアプリが替わった)は、読まず、戻しもしない
+    /// (待つ間に本人やほかのアプリがしたコピーを取り込んだり、消したりしないため)
+    static func copySelection(pid: pid_t) async -> String? {
         let pasteboard = NSPasteboard.general
         let saved = Paster.snapshot(pasteboard)
         let before = pasteboard.changeCount
         sendCommandC()
-        try? await Task.sleep(for: .milliseconds(200))
-        guard pasteboard.changeCount != before else { return nil }
+        var waited = Duration.zero
+        while pasteboard.changeCount == before, waited < copyTimeout {
+            try? await Task.sleep(for: copyPollInterval)
+            waited += copyPollInterval
+        }
+        let copied = pasteboard.changeCount
+        guard copied != before else { return nil }
+        let sameApp = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+        guard CopyCheck.isOurCopy(before: before, after: copied, sameApp: sameApp) else { return nil }
         let text = pasteboard.string(forType: .string)
-        pasteboard.clearContents()
-        if !saved.isEmpty { pasteboard.writeObjects(saved) }
+        if CopyCheck.canRestore(copied: copied, now: pasteboard.changeCount) {
+            pasteboard.clearContents()
+            if !saved.isEmpty { pasteboard.writeObjects(saved) }
+        }
         return text
     }
 

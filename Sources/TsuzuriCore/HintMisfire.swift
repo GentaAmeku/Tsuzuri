@@ -28,33 +28,48 @@ public enum HintMisfire {
 
     /// ヒントありの文に、ヒントとして渡した辞書の語が出ているか(比べるかどうかを決める)
     public static func appears(_ surfaces: [String], in hinted: String) -> Bool {
-        !occurrences(of: surfaces, in: Array(hinted)).isEmpty
+        !TermMatcher.matches(of: surfaces, in: hinted).isEmpty
     }
 
     public static func compare(hinted: String, plain: String, hintedSurfaces: [String], entries: [DictionaryEntry]) -> [Finding] {
         let left = Array(hinted), right = Array(plain)
-        let found = occurrences(of: hintedSurfaces, in: left)
+        let found = TermMatcher.matches(of: hintedSurfaces, in: left)
         guard !found.isEmpty else { return [] }
         let pairs = alignment(left, right)
         var findings: [Finding] = []
-        for (surface, range) in found {
+        for match in found {
+            let surface = match.surface, range = match.range
             let previous = pairs.last { $0.0 < range.lowerBound }?.1 ?? -1
             let next = pairs.first { $0.0 >= range.upperBound }?.1 ?? right.count
             guard previous < next else { continue }
             var start = previous + 1, end = next
             while start < end, !isWordCharacter(right[start]) { start += 1 }
             while end > start, !isWordCharacter(right[end - 1]) { end -= 1 }
-            let word = String(right[start..<end])
+            let span = Array(right[start..<end])
             let before = String(right[max(0, start - CandidateFilter.contextLength)..<start])
             let after = String(right[end..<min(right.count, end + CandidateFilter.contextLength)])
-            guard let verdict = verdict(surface: surface, plain: word, entries: entries) else { continue }
+            // 語の中の一致: ヒントなしの文でも、その所に同じ語が出ていれば効いていない
+            // (前後に語が足されただけ。Gemini と「ソフトウェアプログラムGemini」)
+            if !TermMatcher.matches(of: [surface], in: span).isEmpty {
+                findings.append(Finding(surface: surface, verdict: .notNeeded, before: before, after: after))
+                continue
+            }
+            guard let verdict = verdict(surface: surface, plain: span, entries: entries) else { continue }
             findings.append(Finding(surface: surface, verdict: verdict, before: before, after: after))
         }
         return findings
     }
 
-    static func verdict(surface: String, plain: String, entries: [DictionaryEntry]) -> Verdict? {
-        guard !plain.isEmpty, plain.count <= maximumLength else { return nil }
+    /// ヒントなしの所が、1つの語と言えるか。語の途中に漢字・かなや記号が挟まる所、
+    /// 辞書の語の2倍より長い所は、どこが対応するか曖昧なので判定しない(使われた回数も減らさない)
+    static func isClearWord(_ span: [Character], surface: String) -> Bool {
+        guard span.allSatisfy({ isWordCharacter($0) || $0 == " " || $0 == "・" }) else { return false }
+        return span.count <= 2 * max(surface.count, minimumLength)
+    }
+
+    static func verdict(surface: String, plain span: [Character], entries: [DictionaryEntry]) -> Verdict? {
+        let plain = String(span)
+        guard !plain.isEmpty, plain.count <= maximumLength, isClearWord(span, surface: surface) else { return nil }
         if DictionaryTerms.key(plain) == DictionaryTerms.key(surface) { return .notNeeded }
         let entry = entries.first { $0.surface == surface }
         let keys = ([surface] + (entry?.from ?? []) + (entry?.readings ?? [])).map(NearDictionary.key)
@@ -69,30 +84,6 @@ public enum HintMisfire {
 
     static func isWordCharacter(_ character: Character) -> Bool {
         character.isKatakana || character.isASCIIAlphanumeric || character == "ー"
-    }
-
-    /// 辞書の語が出た所。長い語から探し、短い語がその中に入るとき(Claude Code の中の Claude)は数えない。
-    /// 英字で始まる・終わる語は、その外側に英数字が続かない所だけ
-    static func occurrences(of surfaces: [String], in text: [Character]) -> [(String, Range<Int>)] {
-        var found: [(String, Range<Int>)] = []
-        for surface in Set(surfaces).sorted(by: { $0.count > $1.count }) where !surface.isEmpty {
-            let pattern = Array(surface)
-            guard pattern.count <= text.count else { continue }
-            var index = 0
-            while index + pattern.count <= text.count {
-                let range = index..<(index + pattern.count)
-                if Array(text[range]) == pattern,
-                   !(pattern.first!.isASCIIAlphanumeric && index > 0 && text[index - 1].isASCIIAlphanumeric),
-                   !(pattern.last!.isASCIIAlphanumeric && range.upperBound < text.count && text[range.upperBound].isASCIIAlphanumeric),
-                   !found.contains(where: { $0.1.overlaps(range) }) {
-                    found.append((surface, range))
-                    index = range.upperBound
-                } else {
-                    index += 1
-                }
-            }
-        }
-        return found.sorted { $0.1.lowerBound < $1.1.lowerBound }
     }
 
     /// 2つの文の、一致した字の位置の組(最長共通部分列)

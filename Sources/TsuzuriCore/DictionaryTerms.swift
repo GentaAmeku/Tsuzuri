@@ -14,6 +14,19 @@ public enum DictionaryTerms {
         return String(width.lowercased().filter { !ignored.contains($0) })
     }
 
+    /// 置き換え元に足そうとする表記が、すでにある置き換え元で直せるか(足しても効き目が変わらない重複か)。
+    /// 見分けの形(`key`)ではなく、置き換えの規則そのもので比べる: vi-test があっても、vi.test は vi-test の規則に当たらないので重複ではない。
+    /// 置き換えに使えない表記(漢字・かなを含む)は、同じ字のときだけ重複とする
+    public static func isCovered(_ variant: String, by from: [String]) -> Bool {
+        let variant = variant.trimmingCharacters(in: .whitespaces)
+        guard TermReplacer.kind(of: variant) != .unsupported else { return from.contains(variant) }
+        let whole = NSRange(variant.startIndex..., in: variant)
+        return from.contains { existing in
+            guard let pattern = TermReplacer.pattern(for: existing) else { return false }
+            return pattern.firstMatch(in: variant, range: whole)?.range == whole
+        }
+    }
+
     /// 同じ語とみなせる辞書の語の位置
     public static func index(of surface: String, in entries: [DictionaryEntry]) -> Int? {
         let wanted = key(surface)
@@ -80,7 +93,7 @@ public enum DictionaryFix {
             var from = entry.from
             var readings = entry.readings
             // 同じ語とみなせる置き換え元がもうあれば足さない(置き換えは大文字と小文字・空白の違いも当てる)
-            if replaces, !from.map(DictionaryTerms.key).contains(DictionaryTerms.key(heard)) {
+            if replaces, !DictionaryTerms.isCovered(heard, by: from) {
                 from.append(heard)
             }
             if let newReading, !entry.hintReadings.contains(newReading) {
