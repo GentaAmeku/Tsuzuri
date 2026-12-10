@@ -315,7 +315,7 @@ struct DictionaryEditorView: View {
                 TableColumn(model.showsDetails ? "認識に渡す" : "") { row in
                     if model.showsDetails {
                         Toggle("", isOn: model.binding(row.id, \.hint)).labelsHidden()
-                            .help("Soniox と Mac 内の認識に、この語をヒントとして渡す")
+                            .help("Mac 内の認識に、この語をヒントとして渡す")
                     }
                 }
                 .width(model.showsDetails ? 70 : 0)

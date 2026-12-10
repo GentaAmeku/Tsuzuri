@@ -11,4 +11,4 @@ Set up Tsuzuri on this Mac by following the setup game book. Speak the user's la
 4. Otherwise, read the section numbered `next.section` in `SETUP.md` (in `SETUP.ja.md` if the user speaks Japanese) and do what it says. `next.reason` says what is missing.
 5. At the end of the section, go back to step 2.
 
-Keep the promises in section 1 of SETUP.md: ask only about the choices doctor reports as `missing`, never ask for or handle the Soniox API key yourself (the user types it in), get the user's consent before downloading a model, never change System Settings yourself, and never use `sudo`. SETUP.md is the only source of what each section does, so read it instead of guessing.
+Keep the promises in section 1 of SETUP.md: ask only about the choices doctor reports as `missing`, get the user's consent before downloading a model, never change System Settings yourself, and never use `sudo`. SETUP.md is the only source of what each section does, so read it instead of guessing.

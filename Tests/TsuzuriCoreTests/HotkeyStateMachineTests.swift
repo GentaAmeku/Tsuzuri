@@ -4,7 +4,7 @@ import Testing
 
 @Suite("右⌘の操作")
 struct HotkeyStateMachineTests {
-    @Test("押した瞬間は手元で録るだけで、まだつながない")
+    @Test("押した瞬間に手元で録り始める")
     func pressStartsCaptureOnly() {
         var machine = HotkeyStateMachine()
         #expect(machine.handle(.keyDown(at: 0)) == .init([.startCapture]))
@@ -19,21 +19,21 @@ struct HotkeyStateMachineTests {
         #expect(machine.state == .idle)
     }
 
-    @Test("短く押して離したらつなぎ、もう一度押した瞬間に止める")
+    @Test("短く押して離したら録り続け、もう一度押した瞬間に止める")
     func shortPressToggles() {
         var machine = HotkeyStateMachine()
         _ = machine.handle(.keyDown(at: 0))
-        #expect(machine.handle(.keyUp(at: 0.1)) == .init([.connect]))
+        #expect(machine.handle(.keyUp(at: 0.1)) == .init())
         #expect(machine.handle(.keyUp(at: 3)) == .init())
         #expect(machine.handle(.keyDown(at: 5)) == .init([.stop]))
         #expect(machine.state == .finishing)
     }
 
-    @Test("0.2秒たったらつなぎ、0.5秒以上押して離したら止める")
+    @Test("0.2秒たったら録音と決まり、0.5秒以上押して離したら止める")
     func longPressHolds() {
         var machine = HotkeyStateMachine()
         _ = machine.handle(.keyDown(at: 0))
-        #expect(machine.handle(.chordWindowElapsed) == .init([.connect]))
+        #expect(machine.handle(.chordWindowElapsed) == .init())
         #expect(machine.handle(.keyUp(at: 4)) == .init([.stop]))
     }
 
@@ -187,11 +187,11 @@ struct HotkeyStopButtonTests {
         #expect(machine.state == .finishing)
     }
 
-    @Test("押してすぐ(つなぐ前)なら、つないでから止める")
-    func connectsThenStopsWhenArmed() {
+    @Test("押してすぐ(同時押しか分かる前)でも、停止ボタンで止める")
+    func stopsWhenArmed() {
         var machine = HotkeyStateMachine()
         _ = machine.handle(.keyDown(at: 0))
-        #expect(machine.handle(.stopButton) == .init([.connect, .stop]))
+        #expect(machine.handle(.stopButton) == .init([.stop]))
         #expect(machine.state == .finishing)
     }
 

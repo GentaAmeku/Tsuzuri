@@ -4,11 +4,11 @@
 public struct HotkeyStateMachine: Sendable {
     public enum State: Sendable, Equatable {
         case idle
-        /// 押した直後。手元で録音を始めたが、まだ Soniox にはつながない
+        /// 押した直後。手元で録音を始めたが、同時押し(⌘C など)かどうかはまだ分からない
         case armed(pressedAt: Double)
         /// 録音中。`keyHeld` は最初の押下がまだ続いているか
         case recording(pressedAt: Double, keyHeld: Bool)
-        /// 止めて、確定した文字を待っている
+        /// 止めて、文字ができるのを待っている
         case finishing
     }
 
@@ -31,8 +31,6 @@ public struct HotkeyStateMachine: Sendable {
     public enum Action: Sendable, Equatable {
         /// 手元で録音を始める
         case startCapture
-        /// Soniox につなぎ、ためた音声を送る
-        case connect
         /// 同時押しとみなし、録音を捨てる
         case discard
         /// 止めて、確定を待って貼り付ける
@@ -83,7 +81,7 @@ public struct HotkeyStateMachine: Sendable {
                 return Output([.discard])
             }
             state = .recording(pressedAt: pressedAt, keyHeld: false)
-            return Output([.connect])
+            return Output()
 
         case let (.armed(pressedAt), .otherKeyDown(at)), let (.armed(pressedAt), .returnKey(at)):
             // 押してすぐの Return は、ほかのキーと同じく同時押し(⌘Return)とみなし、相手のアプリへ届ける
@@ -92,9 +90,8 @@ public struct HotkeyStateMachine: Sendable {
             return Output([.discard])
 
         case (.armed, .stopButton):
-            // まだつないでいない。つないでから止め、ためた音声を送る
             state = .finishing
-            return Output([.connect, .stop])
+            return Output([.stop])
 
         case (.recording, .stopButton):
             state = .finishing
@@ -113,7 +110,7 @@ public struct HotkeyStateMachine: Sendable {
 
         case let (.armed(pressedAt), .chordWindowElapsed):
             state = .recording(pressedAt: pressedAt, keyHeld: true)
-            return Output([.connect])
+            return Output()
 
         case let (.recording(pressedAt, true), .keyUp(at)):
             let longPress = at - pressedAt >= settings.longPressSeconds

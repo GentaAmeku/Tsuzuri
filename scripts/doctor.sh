@@ -77,36 +77,16 @@ else
   fi
 fi
 
-# 5. 認識: Soniox の API キーがキーチェーンにあるか、Mac 内だけで使うと決めたか(キーの中身は読まない)
-if security find-generic-password -s Tsuzuri.Soniox >/dev/null 2>&1; then
-  add recognizer ok 5 "Soniox (API key in the Keychain)"
-elif [[ $(pref localOnly) == 1 ]]; then
-  add recognizer ok 5 "on-device only"
-else
-  add recognizer missing 5 "choose Soniox or on-device only"
-fi
+# 5. 認識: 貼る文字を作る認識(WhisperKit か Haas-ja)を選んだか
+engine=$(pref localEngine)
+case $engine in
+  whisperkit) add recognizer ok 5 "WhisperKit" ;;
+  haas) add recognizer ok 5 "Haas-ja" ;;
+  *) add recognizer missing 5 "choose WhisperKit or Haas-ja" ;;
+esac
 
-# 6. Mac 内のモデル。Mac 内だけで使うなら WhisperKit は欠かせない(Haas-ja を選んでいれば要らない)
-whisper_dir=$(find "$MODELS" -maxdepth 5 -type d -name "*$WHISPER_MODEL" -print -quit 2>/dev/null)
-if [[ -n $whisper_dir ]] && ls -d "$whisper_dir"/*.mlmodelc >/dev/null 2>&1 && [[ -d $MODELS/models/openai/whisper-large-v3 ]]; then
-  add whisperkit-model ok 6 "$WHISPER_MODEL"
-elif [[ $(pref localEngine) == haas ]]; then
-  add whisperkit-model skipped 6 "not needed while Haas-ja is chosen"
-elif [[ $(pref setupWhisperModel) == declined && $(pref localOnly) != 1 ]]; then
-  add whisperkit-model skipped 6 "declined (no on-device fallback)"
-else
-  add whisperkit-model missing 6 "WhisperKit $WHISPER_MODEL is not downloaded"
-fi
-if [[ -f $MODELS/apple-japanese.json ]]; then
-  add apple-model ok 6 "installed"
-elif [[ $(pref setupAppleModel) == declined ]]; then
-  add apple-model skipped 6 "declined (no live captions on-device)"
-else
-  add apple-model missing 6 "Apple's Japanese model is not installed"
-fi
-
-# Haas-ja は任意。本人がメニューか設定で選んだときだけ確かめる
-if [[ $(pref localEngine) == haas ]]; then
+# 6. Mac 内のモデル。選んだ認識のモデルは欠かせない。Apple のモデルは任意
+if [[ $engine == haas ]]; then
   speech_bin=""
   for candidate in "$HOME/.local/bin/speech" /opt/homebrew/bin/speech /usr/local/bin/speech; do
     if [[ -x $candidate ]]; then speech_bin=$candidate; break; fi
@@ -118,6 +98,20 @@ if [[ $(pref localEngine) == haas ]]; then
   else
     add haas-model ok 6 "$HAAS_MODEL"
   fi
+else
+  whisper_dir=$(find "$MODELS" -maxdepth 5 -type d -name "*$WHISPER_MODEL" -print -quit 2>/dev/null)
+  if [[ -n $whisper_dir ]] && ls -d "$whisper_dir"/*.mlmodelc >/dev/null 2>&1 && [[ -d $MODELS/models/openai/whisper-large-v3 ]]; then
+    add whisperkit-model ok 6 "$WHISPER_MODEL"
+  else
+    add whisperkit-model missing 6 "WhisperKit $WHISPER_MODEL is not downloaded"
+  fi
+fi
+if [[ -f $MODELS/apple-japanese.json ]]; then
+  add apple-model ok 6 "installed"
+elif [[ $(pref setupAppleModel) == declined ]]; then
+  add apple-model skipped 6 "declined (no live captions on-device)"
+else
+  add apple-model missing 6 "Apple's Japanese model is not installed"
 fi
 
 # 7. 権限。アプリが setup-status.json に書いた状態を読む

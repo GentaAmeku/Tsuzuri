@@ -27,8 +27,7 @@
 
 利用者への約束:
 
-- 利用者の言葉で話す。聞くのは選ぶものだけ: Soniox か Mac 内だけか(節5)、Mac 内のモデルを取るか(節6)、ログイン時に起動するか(節8)。ほかはエージェントが決める。doctor が `ok` か `skipped` と言うものは聞き直さない
-- **Soniox の API キーを会話で聞かない。エージェント自身がキーを打ち込んだり、表示したり、残したりしない。** キーは利用者がアプリか自分の端末で入れる(節5)
+- 利用者の言葉で話す。聞くのは選ぶものだけ: 認識を WhisperKit と Haas-ja のどちらにするか(節5)、モデルを取るか(節6)、ログイン時に起動するか(節8)。ほかはエージェントが決める。doctor が `ok` か `skipped` と言うものは聞き直さない
 - モデルを取る前に聞く。大きさも伝える
 - システム設定(プライバシーの権限・ログイン項目)はエージェントが変えない。どこを押すかを伝える
 - `sudo` は使わない。要る手順は、コマンドを示して利用者に実行してもらう
@@ -73,64 +72,54 @@ scripts/build-app-bundle.sh --install
 
 ## 5. 認識の選択
 
-doctor は、Soniox の API キーがキーチェーン(サービス名 `Tsuzuri.Soniox`)にあるか、利用者が Mac 内だけで使うと決めたかを確かめる(doctor は項目があるかだけを見て、キーの中身は読まない)。
+Tsuzuri は Mac の中だけで文字にする(音声も文字も外へ出さない)。doctor は、貼る文字を作る認識を利用者が選んだか(設定の `localEngine`)を確かめる。
 
 どちらにするかを、違いを添えて利用者に聞く。
 
-| | Soniox(精度を求めるなら推奨) | Mac 内だけ |
+| | WhisperKit | Haas-ja(日本語に特化) |
 | --- | --- | --- |
-| 技術用語の精度 | 一番高い | 低め |
-| 話している途中の文字 | 出る | 出る(Apple のモデルを入れたとき。節6) |
-| 止めてから貼るまで | 約0.2秒 | 約2秒 |
-| 通信と費用 | 音声とヒントの語を Soniox へ送る。有料(音声1時間あたり約0.12ドル) | 何も外へ出ない。無料 |
-| 要るもの | Soniox のアカウントと API キー | WhisperKit のモデル(節6) |
+| 止めてから貼るまで | 約2秒(長い録音ほど延びる) | 約0.1秒 |
+| 精度 | 英語の語を含む文にやや強い | 日本語の漢字・かなにやや強い |
+| 要るもの | WhisperKit のモデル(約600MB。節6) | speech.cpp と Haas-ja のモデル(約0.66GB。節6) |
+| メモリ | 約0.15GB | 常に約0.8GB |
 
-あとからメニューの **認識** でいつでも切り替えられる。
+あとからメニューの **認識** でいつでも切り替えられる。選んだら残し、読み直すようアプリを起動し直す(`whisperkit` か `haas`)。
 
-- **Soniox:** 利用者が Soniox の画面(https://soniox.com)で API キーを作り、自分で入れる。入れ方は2つ
-  - Tsuzuri で: メニューバーのアイコン > **設定…** > **Soniox と辞書** のタブで、**新しいキーを貼り付け** に貼って **保存** を押す(推奨: アプリがキーチェーンの項目を作るので、読むときに許可を聞かれない)
-  - または利用者の端末で、リポジトリの直下から `swift run tsuzuri-eval set-key`(打った文字は画面に出ない)。この方法で入れたキーをアプリが初めて読むとき、macOS がキーチェーンの許可を聞くので **常に許可** を押す
-
-  利用者が入れたと言うまで待ってから、doctor をもう一度実行する。`set-key` をエージェントが実行したり、キーを聞いたりしない
-- **Mac 内だけ:** 選んだことを残し、読み直すようアプリを起動し直す
-
-  ```bash
-  defaults write work.ameku.Tsuzuri localOnly -bool true
-  pkill -x TsuzuriApp; sleep 1; open -a Tsuzuri
-  ```
+```bash
+defaults write work.ameku.Tsuzuri localEngine whisperkit
+pkill -x TsuzuriApp; sleep 1; open -a Tsuzuri
+```
 
 ## 6. Mac 内のモデル
 
-doctor は2つのモデルを確かめる。大きさを添えて、2つまとめて聞く。
+doctor は、節5で選んだ認識のモデルと、Apple の日本語の認識モデルを確かめる。大きさを添えて、まとめて聞く。
 
-- **WhisperKit**(Whisper large-v3、約600MB。`~/Library/Caches/Tsuzuri/models` に置く): Mac 内のときに文字にし、Soniox が失敗したときの予備にもなる。Mac 内だけなら欠かせない。Soniox でも入れるのを勧める
-- **Apple の日本語の認識モデル**(macOS が入れる。大きさはシステムが決める): Mac 内のときに、話している途中の文字を出す。任意
+- **WhisperKit**(Whisper large-v3、約600MB。`~/Library/Caches/Tsuzuri/models` に置く): WhisperKit を選んだときに文字にする。WhisperKit を選んだなら欠かせない
+- **Haas-ja**(約0.66GB。別に入れる speech.cpp(`~/.local` の下)で動く): Haas-ja を選んだときに文字にする。Haas-ja を選んだなら欠かせない
+- **Apple の日本語の認識モデル**(macOS が入れる。大きさはシステムが決める): 話している途中の文字を出す。任意
 
-2つとも入れてよいと言われたら:
+WhisperKit と Apple のモデルは、よいと言われたら次のとおり入れる(WhisperKit だけなら `--apple` を外す。Haas-ja を選んだなら、WhisperKit は要らないので `--apple-only` で Apple のモデルだけを取る)。
 
 ```bash
 swift run -c release tsuzuri-eval fetch-model --apple
 ```
 
-WhisperKit だけなら `--apple` を外す。数分かかる。終わったら、モデルを読み込むようアプリを起動し直す: `pkill -x TsuzuriApp; sleep 1; open -a Tsuzuri`
-
-断られたものは残し、doctor が聞き直さないようにする(WhisperKit を断れるのは Soniox のときだけ):
-
-```bash
-defaults write work.ameku.Tsuzuri setupWhisperModel declined
-defaults write work.ameku.Tsuzuri setupAppleModel declined
-```
-
-あとでまた聞いてほしいときは、その項目を消す: `defaults delete work.ameku.Tsuzuri setupWhisperModel`
-
-**Haas-ja(任意):** 利用者がメニューか設定で Mac 内の認識に Haas-ja を選ぶと、doctor は `haas-model` も確かめる(選んでいなければ確かめないので、こちらから勧めなくてよい)。Haas-ja は別に入れる speech.cpp(`~/.local` の下に置く)で動く日本語のモデルで、約0.66GB。動いている間は常に約0.8GB のメモリを使う。`haas-model` が `missing` なら、大きさを添えて聞き、よいと言われたら次のとおり入れる。やめるときは、メニューで WhisperKit に戻す。
+Haas-ja は、よいと言われたら次のとおり入れる。
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/nyosegawa/speech.cpp/main/install.sh | sh
 ~/.local/bin/speech pull haas-ja-v1.0
 ```
 
-入れたあとは、次の録音から使える。`~/.local/bin/speech pull` は `~/Library/Caches/speech.cpp/models` に取得する。
+`~/.local/bin/speech pull` は `~/Library/Caches/speech.cpp/models` に取得する。数分かかる。終わったら、モデルを読み込むようアプリを起動し直す: `pkill -x TsuzuriApp; sleep 1; open -a Tsuzuri`
+
+Apple のモデルを断られたら残し、doctor が聞き直さないようにする。選んだ認識のモデルは断れない(断るなら、もう一方の認識を選び直す)。
+
+```bash
+defaults write work.ameku.Tsuzuri setupAppleModel declined
+```
+
+あとでまた聞いてほしいときは、その項目を消す: `defaults delete work.ameku.Tsuzuri setupAppleModel`
 
 ## 7. 権限
 
@@ -182,9 +171,8 @@ git pull
 
 1. Tsuzuri を終了し(メニューバーのアイコン > **Tsuzuri を終了**)、`/Applications/Tsuzuri.app` を消す
 2. データとモデルを消す: `~/Library/Application Support/Tsuzuri` と `~/Library/Caches/Tsuzuri`
-3. Soniox の API キーを消す: `security delete-generic-password -s Tsuzuri.Soniox`
-4. 設定を消す: `defaults delete work.ameku.Tsuzuri`
-5. **システム設定 > プライバシーとセキュリティ** の **マイク** と **アクセシビリティ**、入れていたなら **ログイン項目** から、利用者に Tsuzuri を外してもらう
+3. 設定を消す: `defaults delete work.ameku.Tsuzuri`
+4. **システム設定 > プライバシーとセキュリティ** の **マイク** と **アクセシビリティ**、入れていたなら **ログイン項目** から、利用者に Tsuzuri を外してもらう
 
 Apple の日本語の認識モデルは macOS のものなので残る。
 
@@ -192,4 +180,4 @@ Apple の日本語の認識モデルは macOS のものなので残る。
 
 - **右⌘を押しても何も起きない:** 節7をもう一度見る。設定 > **キー** で録音キーを fn にしているなら、システム設定の **キーボード > 🌐キーを押して** を **何もしない** にする
 - **ビルドが署名のエラーで止まる:** `security find-identity -v -p codesigning` で、有効な Apple Development の証明書が出るかを見る(節3)
-- **Soniox が失敗する:** Tsuzuri は録音を Mac の中で文字にし(WhisperKit のモデルがあるとき)、その後5分は Mac 内で認識する。API キーと Soniox の残高を確かめる
+- **「認識: …使えません」と出る:** 選んだ認識のモデル(WhisperKit)か speech.cpp と Haas-ja のモデルが無い。節5と節6をもう一度見る。録音は履歴に残っているので、入れたあとメニューの **直前の録音を認識し直す** で文字にできる

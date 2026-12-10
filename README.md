@@ -26,7 +26,7 @@ claude   # then type /tsuzuri-setup   (Codex CLI: codex, then $tsuzuri-setup)
 
 Any other agent? Paste this: *"Clone https://github.com/GentaAmeku/Tsuzuri and set it up by following SETUP.md."*
 
-The setup is a game book: it opens with a checklist, your agent runs `doctor`, reads the section it points to, and repeats until everything checks out — Xcode, the signing certificate, building the app, the models and the permissions. It asks you only whether to use Soniox or stay on the Mac, whether to download the on-device models, and whether to launch at login. You type your API key and grant the permissions yourself; the agent never sees the key. When it is done, press the right ⌘ key and speak.
+The setup is a game book: it opens with a checklist, your agent runs `doctor`, reads the section it points to, and repeats until everything checks out — Xcode, the signing certificate, building the app, the models and the permissions. It asks you only whether to use WhisperKit or Haas-ja, whether to download the models, and whether to launch at login. You grant the permissions yourself. When it is done, press the right ⌘ key and speak.
 
 ## What you get
 
@@ -52,9 +52,9 @@ After each paste, Tsuzuri quietly looks for words that were probably misheard an
 
 ![The candidate window: misheard words struck through in red, an arrow to the suggested spelling in an editable field, the sentence they appeared in, and buttons to discard or add each one](docs/images/candidates.png)
 
-### Fast in the cloud, private on the Mac
+### Everything stays on the Mac
 
-With [Soniox](https://soniox.com), the text is ready about 0.2 seconds after you stop. Switch to *On-device* in the menu and nothing leaves the Mac: Whisper writes the text and Apple's speech model shows the captions. Install [speech.cpp](https://github.com/nyosegawa/speech.cpp) and you can switch to Haas-ja, a model made for Japanese, which has the text ready right after you stop. If Soniox ever fails, Tsuzuri transcribes the recording on the Mac instead (when the on-device model is installed), so the sentence is not lost.
+Neither your voice nor your text leaves the Mac, and there is no account or bill. Whisper (WhisperKit) writes the text, or Haas-ja, a model made for Japanese that runs in [speech.cpp](https://github.com/nyosegawa/speech.cpp) and has the text ready right after you stop. Apple's speech model shows the captions while you talk.
 
 ## How to use
 
@@ -70,18 +70,16 @@ From the menu-bar icon:
 
 | Menu | What it does |
 | --- | --- |
-| 認識 | Choose Soniox or on-device (Mac 内) |
-| 直前の録音を認識し直す | Transcribe the last recording again, with Soniox or on the Mac |
+| 認識 | Choose WhisperKit or Haas-ja |
+| 直前の録音を認識し直す | Transcribe the last recording again |
 | 履歴 | The last texts; pick one to copy it |
 | 辞書の候補(N件)… | The words Tsuzuri suggests adding |
 | 辞書を編集… | Add and fix your own words |
-| 設定… | The recording key (right ⌘, right ⌥ or fn), tap or hold, the theme, launch at login, and the Soniox API key |
-
-The menu also shows how much Soniox you used this month, with an estimated cost.
+| 設定… | The recording key (right ⌘, right ⌥ or fn), tap or hold, the theme, and launch at login |
 
 ## Install
 
-You need a Mac with Apple silicon on macOS 26, Xcode 26, and an Apple Development certificate (a free Apple ID is enough; the setup shows how to make one). A Soniox account is optional — without it, Tsuzuri runs on the Mac only. The app's screens are in Japanese.
+You need a Mac with Apple silicon on macOS 26, Xcode 26, and an Apple Development certificate (a free Apple ID is enough; the setup shows how to make one). The app's screens are in Japanese.
 
 Run the setup above with Claude Code or Codex. Every step is also written in [SETUP.md](SETUP.md) ([SETUP.ja.md](SETUP.ja.md) in Japanese) if you prefer to do it by hand. To update, `git pull` and run the setup again; it rebuilds the app and leaves the rest as it is. To uninstall, see Appendix B of SETUP.md.
 

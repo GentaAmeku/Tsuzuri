@@ -6,7 +6,7 @@ import TsuzuriCore
 import TsuzuriEngines
 
 /// アプリ全体のまとめ役。キーの出来事を状態の移り変わりに通し、録音・認識・整える・貼り付け・履歴をつなぐ。
-/// 認識は Soniox が主で、失敗したら手元の録音を Mac 内(WhisperKit か Haas-ja)で認識し直し、その後5分は Mac 内を使う
+/// 認識は Mac 内(WhisperKit か Haas-ja)で、止めてから録音をまとめて文字にする。話している途中の文字は Apple の認識で出す
 @Observable
 final class DictationController {
     enum Phase {
@@ -18,8 +18,6 @@ final class DictationController {
     private(set) var phase: Phase = .idle
     /// キーの検知が動いているか(アクセシビリティの権限が要る)
     private(set) var isListening = false
-    /// キーチェーンを読み終えるまでは nil(確認の画面で待つことがある)
-    private(set) var hasAPIKey: Bool?
     let hud = RecordingHUD()
     let store = AppStore()
     let dictionary: DictionaryStore
@@ -27,27 +25,18 @@ final class DictationController {
     let candidates: CandidateStore
     let local: LocalRecognizer
     let permissions = Permissions()
-    /// Soniox が失敗したあと、この時刻までは Mac 内で認識する
-    private(set) var fallbackUntil: Date?
-    /// 失敗のあと Mac 内を使う時間(設計書の初期値)
-    static let fallbackSeconds: TimeInterval = 5 * 60
 
     @ObservationIgnored private var machine = HotkeyStateMachine()
     @ObservationIgnored private var keyMonitor: KeyMonitor?
     @ObservationIgnored private var run: DictationRun?
-    /// いまの録音を Mac 内で認識するか(録音を始めたときに決める)
-    @ObservationIgnored private var runIsLocal = false
     /// 録音中に Return が押され、貼り付けたあとに Return を送るか(段階4)
     @ObservationIgnored private var submitAfterPaste = false
     /// 止めたときにいちばん前にあったアプリ。貼る前に替わっていたら貼らない(端末などへの打ち込みを防ぐ)
     @ObservationIgnored private var pasteTarget: pid_t?
-    /// いまの録音で Soniox に渡したヒントの字数(費用の表示に使う)
-    @ObservationIgnored private var runHintCharacters = 0
-    /// Mac 内で認識するときの、話している途中の文字(Apple の認識で表示だけに使う)
+    /// 話している途中の文字(Apple の認識で表示だけに使う)
     @ObservationIgnored private var livePreview: Task<AppleSpeechLive?, Never>?
     @ObservationIgnored private static let liveLogger = Logger(subsystem: "work.ameku.Tsuzuri", category: "live")
     @ObservationIgnored private var chordTimer: Task<Void, Never>?
-    @ObservationIgnored private var apiKey: String?
     @ObservationIgnored private lazy var settingsWindow = SettingsWindow(controller: self)
     @ObservationIgnored private lazy var dictionaryWindow = DictionaryWindow(store: dictionary)
     @ObservationIgnored private lazy var candidateWindow = CandidateWindow(store: candidates)
@@ -82,23 +71,16 @@ final class DictationController {
 
     var keyLabel: String { store.hotkeySettings.key.label }
 
-    var isReady: Bool { isListening && (store.localOnly || hasAPIKey == true) && permissions.microphone == .authorized }
-
-    /// 次の録音を Mac 内で認識するか
-    var usesLocal: Bool {
-        store.localOnly || (fallbackUntil.map { $0 > Date() } ?? false)
-    }
+    var isReady: Bool { isListening && permissions.microphone == .authorized }
 
     var lastText: String? { DictationHistory.lastText(in: store.history) }
 
     var statusLine: String {
         switch phase {
         case .recording: return "録音中(\(keyLabel)で止める・Return で貼って送信・Esc で取り消す)"
-        case .finishing: return "文字の確定を待っています"
+        case .finishing: return "文字にしています"
         case .idle:
             if !isListening { return "アクセシビリティの権限が要ります" }
-            if !store.localOnly, hasAPIKey == nil { return "キーチェーンの確認を待っています" }
-            if !store.localOnly, hasAPIKey == false { return "Soniox の API キーが未登録です" }
             if permissions.microphone != .authorized { return "マイクの権限が要ります" }
             if dictionary.loadError != nil { return "辞書のファイルを読めません(設定を見てください)" }
             return "待機中(\(keyLabel)で録音)"
@@ -107,8 +89,7 @@ final class DictationController {
 
     func start() {
         store.purgeOldAudio()
-        reloadAPIKey()
-        // 失敗したときにすぐ使えるよう、Mac 内の認識を裏で読み込んでおく
+        // 最初の録音を待たせないよう、Mac 内の認識を裏で読み込んでおく
         local.prewarm()
         startListening()
         if !permissions.allGranted {
@@ -168,7 +149,6 @@ final class DictationController {
     private func perform(_ action: HotkeyStateMachine.Action) {
         switch action {
         case .startCapture: startCapture()
-        case .connect: connect()
         case .discard, .cancel: cancel()
         case .stop: stop()
         case .submitAfterPaste:
@@ -192,13 +172,6 @@ final class DictationController {
             showSettings()
             return abort("マイクの権限がありません。設定から許可してください")
         }
-        let isLocal = usesLocal
-        guard isLocal || apiKey != nil else {
-            showSettings()
-            return abort(hasAPIKey == nil
-                ? "キーチェーンの確認を待っています。確認の画面で「許可」を押してください"
-                : "Soniox の API キーが未登録です。設定で登録してください")
-        }
         dictionary.reloadIfChanged()
         let run = DictationRun(hud: hud)
         do {
@@ -208,13 +181,11 @@ final class DictationController {
         }
         // 表示は押した瞬間に出し、同時押し(⌘C など)と分かったら消す(設計書「録音中の表示は段階4で直す」)
         self.run = run
-        runIsLocal = isLocal
         submitAfterPaste = false
-        runHintCharacters = 0
         phase = .recording
         hud.theme = store.hudTheme
-        hud.showRecording(engine: isLocal ? "Mac 内" : "Soniox")
-        if isLocal, store.localLivePreview { startLivePreview(for: run) }
+        hud.showRecording()
+        if store.localLivePreview { startLivePreview(for: run) }
         let window = machine.settings.chordWindowSeconds
         chordTimer = Task { [weak self] in
             try? await Task.sleep(for: .seconds(window))
@@ -229,27 +200,7 @@ final class DictationController {
         hud.notice(message)
     }
 
-    private func connect() {
-        guard let run else { return }
-        // Mac 内で認識するときは、止めてから録音をまとめて渡す(途中の文字は startLivePreview で出す)
-        guard !runIsLocal, let apiKey else { return }
-        let hud = hud
-        let shaper = dictionary.shaper(waObunSpacing: store.waObunSpacing)
-        let terms = dictionary.hintTerms()
-        runHintCharacters = terms.reduce(0) { $0 + $1.count }
-        run.connect(
-            apiKey: apiKey,
-            terms: terms,
-            onUpdate: { assembler in
-                Task { @MainActor in Self.showShaped(on: hud, shaper: shaper, final: assembler.finalText, tentative: assembler.tentativeText) }
-            },
-            onFailure: { message in
-                hud.warning = message
-            }
-        )
-    }
-
-    /// Mac 内で認識するときも、Apple の認識で話している途中の文字を出す。準備ができるまでの音はためておいて渡す。
+    /// Apple の認識で、話している途中の文字を出す。準備ができるまでの音はためておいて渡す。
     /// 使えなければ(日本語のモデルが無いなど)何も出さず、録音と貼る文字には響かない
     private func startLivePreview(for run: DictationRun) {
         let hud = hud
@@ -300,14 +251,9 @@ final class DictationController {
         guard let run else { return }
         phase = .finishing
         pasteTarget = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        let isLocal = runIsLocal
-        hud.showFinishing(isLocal ? "Mac 内で認識しています" : "確定を待っています")
+        hud.showFinishing("Mac 内で認識しています")
         Task {
-            if isLocal {
-                await recognizeLocally(run.stopRecording(), run: run, sonioxFailure: nil)
-            } else {
-                await complete(run, await run.stop())
-            }
+            await recognize(run.stopRecording(), run: run)
             if self.run === run {
                 self.run = nil
                 phase = .idle
@@ -316,21 +262,8 @@ final class DictationController {
         }
     }
 
-    private func complete(_ run: DictationRun, _ outcome: DictationRun.Outcome) async {
-        guard !run.isCancelled else { return }
-        switch outcome {
-        case let .failed(message, samples):
-            fallbackUntil = Date().addingTimeInterval(Self.fallbackSeconds)
-            await recognizeLocally(samples, run: run, sonioxFailure: message)
-        case let .text(text, samples):
-            store.recordSoniox(audioSeconds: Double(samples.count) / AudioFile.sampleRate, hintCharacters: runHintCharacters)
-            let audio = store.saveAudio(samples, startedAt: run.startedAt)
-            await deliver(text, engine: "soniox", audio: audio, startedAt: run.startedAt)
-        }
-    }
-
-    /// 手元の録音を Mac 内で認識する。Soniox の失敗のあとなら、その理由も知らせる
-    private func recognizeLocally(_ samples: [Float], run: DictationRun, sonioxFailure: String?) async {
+    /// 手元の録音を Mac 内で認識する
+    private func recognize(_ samples: [Float], run: DictationRun) async {
         stopLivePreview(run)
         let audio = store.saveAudio(samples, startedAt: run.startedAt)
         // 無音に近い録音を渡すと、Whisper は文を作ってしまう
@@ -342,10 +275,10 @@ final class DictationController {
         do {
             let text = try await local.transcribe(samples, hints: dictionary.hintEntries())
             guard !run.isCancelled else { return }
-            await deliver(text, engine: local.choice.rawValue, audio: audio, startedAt: run.startedAt, notice: sonioxFailure.map { "\($0)。Mac 内で認識しました" })
+            await deliver(text, engine: local.choice.rawValue, audio: audio, startedAt: run.startedAt)
         } catch {
             guard !run.isCancelled else { return }
-            let message = [sonioxFailure, "\(error)"].compactMap { $0 }.joined(separator: "。")
+            let message = "\(error)"
             let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
             store.record(HistoryEntry(date: run.startedAt, app: app, engine: local.choice.rawValue, raw: "", text: "", audio: audio, error: message))
             hud.notice(audio == nil ? message : "\(message)。録音は履歴に残しました")
@@ -353,7 +286,7 @@ final class DictationController {
     }
 
     /// 整えて貼り、履歴と使われた回数を残す。貼ったあとに裏で辞書の候補を洗い出す
-    private func deliver(_ text: String, engine: String, audio: String?, startedAt: Date, notice: String? = nil) async {
+    private func deliver(_ text: String, engine: String, audio: String?, startedAt: Date) async {
         guard !text.isEmpty else {
             hud.notice("聞き取れる言葉がありませんでした")
             return
@@ -371,7 +304,7 @@ final class DictationController {
             // 録音中に Return が押されていたら、貼り終えてから送る
             if submit { Paster.sendReturn() }
             // 貼り終えたら、停止ボタンの場所にチェックを描いてから消す
-            if let notice { hud.notice(notice) } else { hud.complete() }
+            hud.complete()
         case .clipboardOnly:
             hud.notice(submit ? "入力欄が無いので、送らずにクリップボードに残しました" : "入力欄が無いので、クリップボードに残しました")
         case .appChanged:
@@ -399,11 +332,11 @@ final class DictationController {
         store.history.last { $0.audio != nil }
     }
 
-    /// 直前の録音を、Soniox か Mac 内でもう一度文字にして貼る。誤った文字を選んでから使うと、選んだ部分が置き換わる
-    func reRecognizeLast(locally: Bool) {
+    /// 直前の録音を、Mac 内でもう一度文字にして貼る。誤った文字を選んでから使うと、選んだ部分が置き換わる
+    func reRecognizeLast() {
         guard phase == .idle, let entry = lastRecording, let name = entry.audio else { return }
         phase = .finishing
-        hud.showFinishing(locally ? "Mac 内で認識し直しています" : "Soniox で認識し直しています")
+        hud.showFinishing("Mac 内で認識し直しています")
         Task {
             defer { phase = .idle }
             // メニューが閉じて元のアプリに戻るのを待ち、そのアプリを貼る先として覚える
@@ -416,19 +349,10 @@ final class DictationController {
                 return hud.notice("録音を読めません(\(error))")
             }
             do {
-                let text: String
-                if locally {
-                    text = try await local.transcribe(samples, hints: dictionary.hintEntries())
-                } else {
-                    guard let apiKey else { return hud.notice("Soniox の API キーが未登録です") }
-                    let terms = dictionary.hintTerms()
-                    let settings = SonioxSettings(terms: terms, clientReferenceID: "tsuzuri-app", paceInRealTime: false, timeoutSeconds: 15)
-                    text = try await SonioxRealtime.transcribe(samples: samples, apiKey: apiKey, settings: settings).text
-                    store.recordSoniox(audioSeconds: Double(samples.count) / AudioFile.sampleRate, hintCharacters: terms.reduce(0) { $0 + $1.count })
-                }
-                await deliver(text, engine: locally ? local.choice.rawValue : "soniox", audio: name, startedAt: Date())
+                let text = try await local.transcribe(samples, hints: dictionary.hintEntries())
+                await deliver(text, engine: local.choice.rawValue, audio: name, startedAt: Date())
             } catch {
-                hud.notice("認識し直せませんでした(\(DictationRun.describe(error, connecting: false)))")
+                hud.notice("認識し直せませんでした(\(error))")
             }
         }
     }
@@ -449,15 +373,13 @@ final class DictationController {
     /// 動作の確かめ用。録音中の表示を見本の文字で出し、少したったら確定待ちに変えて消す
     func previewHUD(theme: HUDTheme) {
         hud.theme = theme
-        hud.showRecording(engine: "Soniox")
-        var assembler = TranscriptAssembler()
-        assembler.apply([.init(text: "テストの件、午後に", isFinal: true), .init(text: "確認します", isFinal: false)])
-        hud.update(assembler)
+        hud.showRecording()
+        hud.showPartial(final: "テストの件、午後に", tentative: "確認します")
         hud.level = 0.6
         Task {
             try? await Task.sleep(for: .seconds(4))
             hud.willSubmit = true
-            hud.showFinishing("確定を待っています")
+            hud.showFinishing("Mac 内で認識しています")
             try? await Task.sleep(for: .seconds(4))
             hud.complete()
         }
@@ -466,21 +388,5 @@ final class DictationController {
     func showSettings() {
         permissions.refresh()
         settingsWindow.show()
-    }
-
-    /// キーチェーンの読み出しは確認の画面で待つことがあるので、キーの検知を止めないよう別の糸で読む
-    func reloadAPIKey() {
-        Task {
-            let key = await Task.detached { try? SonioxKeychain.load() }.value
-            apiKey = key
-            hasAPIKey = key != nil
-        }
-    }
-
-    func saveAPIKey(_ key: String) async throws {
-        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        try await Task.detached { try SonioxKeychain.save(trimmed) }.value
-        apiKey = trimmed
-        hasAPIKey = true
     }
 }

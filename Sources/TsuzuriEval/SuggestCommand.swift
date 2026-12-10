@@ -11,8 +11,8 @@ struct Suggest: AsyncParsableCommand {
 
     @OptionGroup var options: EvalOptions
 
-    @Option(help: "使う結果(eval/results/ のファイル名から .json を除いたもの)。省くと、語のヒントを使わない Soniox・WhisperKit・Apple の2種")
-    var runs: [String] = ["soniox-off-macbook", "whisperkit-off-macbook", "apple-dictation-off-macbook", "apple-speech-none-macbook"]
+    @Option(help: "使う結果(eval/results/ のファイル名から .json を除いたもの)。省くと、語のヒントを使わない Haas-ja・WhisperKit・Apple の2種")
+    var runs: [String] = ["haas-off-macbook", "whisperkit-off-macbook", "apple-dictation-off-macbook", "apple-speech-none-macbook"]
 
     @Option(help: "この文だけを流す(例: --only ai-01 --only ai-02)")
     var only: [String] = []
@@ -132,6 +132,6 @@ struct Suggest: AsyncParsableCommand {
 }
 
 extension EvalRun {
-    /// 結果のファイル名から .json を除いたもの(soniox-off-macbook など)
+    /// 結果のファイル名から .json を除いたもの(haas-off-macbook など)
     var name: String { "\(engine)-\(hints.rawValue)-\(mic)" }
 }

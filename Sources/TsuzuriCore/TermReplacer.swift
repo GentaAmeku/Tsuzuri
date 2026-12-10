@@ -47,7 +47,7 @@ public struct TermReplacer: Sendable {
         let source: String
         switch kind(of: from) {
         case .katakana:
-            // 字の間に「・」や空白が入っていても当てる(Soniox は「クロード・コード」と出すことがある)
+            // 字の間に「・」や空白が入っていても当てる(認識が「クロード・コード」と出すことがある)
             let body = letters.map { NSRegularExpression.escapedPattern(for: String($0)) }.joined(separator: "[・ ]?")
             source = "(?<![\\p{Katakana}ー])" + body + "(?![\\p{Katakana}ー])"
         case .latin:

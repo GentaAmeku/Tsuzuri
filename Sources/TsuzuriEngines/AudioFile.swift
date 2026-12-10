@@ -76,12 +76,6 @@ public enum AudioFile {
         }
     }
 
-    /// Soniox に送る、16bit リトルエンディアンの PCM
-    public static func pcm16LittleEndian(_ samples: [Float]) -> Data {
-        let values = samples.map { Int16((max(-1, min(1, $0)) * Float(Int16.max)).rounded()).littleEndian }
-        return values.withUnsafeBufferPointer { Data(buffer: $0) }
-    }
-
     /// 1つのバッファを、まとめて別の形式に変換する(ファイルを読むとき用)
     static func convert(_ buffer: AVAudioPCMBuffer, to format: AVAudioFormat) -> AVAudioPCMBuffer? {
         if buffer.format == format {
