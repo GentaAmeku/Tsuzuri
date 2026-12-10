@@ -42,15 +42,21 @@ Tap the right ⌘ key to start and again to stop, or hold it while you talk. The
 
 Add a word once and Tsuzuri listens for it: the recognizer is told to expect it, and when it still comes out in katakana, Tsuzuri fixes it before pasting — クロードコード becomes Claude Code, even in the captions while you are still talking. Fillers like えーと disappear, and a space goes between Japanese and English words.
 
-![The dictionary window: a one-line field to add a word with Return, an optional field for misheard spellings, and a table of words and their misheard spellings](docs/images/dictionary.png)
+![The dictionary window: words in a table with their readings, misheard spellings and how often they came out; the selected word Gemini shows its three misheard spellings with counts and how often the dictionary fixed it](docs/images/dictionary.png)
 
-Adding a word is one line: type it and press Return. *Suggest readings* proposes the katakana it might be misheard as.
+Adding a word is one line: type it and press Return. *Suggest readings* proposes the katakana it might be misheard as. The same word can come out differently each time (jemini, ジェミニ, ジェミナイ…); they all stay under one word, so you can see each spelling and how often the word was fixed.
+
+### Fix it where you noticed
+
+When a word comes out wrong, select it and press ⌃⌥⌘D. Type the right spelling — words already in the dictionary are suggested as you type — and Tsuzuri puts it back in place and remembers the misheard spelling under that word, so it comes out right next time.
+
+![The fix window: the misheard ジェミーニ in red, the right spelling Gemini, a note that it will be added to the existing word Gemini, and a choice to replace it from now on](docs/images/fix.png)
 
 ### It tells you what to add
 
-After each paste, Tsuzuri quietly looks for words that were probably misheard and asks Apple's on-device model what you meant. The candidates wait in a window; keep the ones you want, fix the spelling if needed, and the next time you say them they come out right. Nothing is added without you, and pairs you discard never come back.
+After each paste, Tsuzuri quietly looks for words that were probably misheard and asks Apple's on-device model what you meant. The candidates wait in the dictionary window; keep the ones you want, fix the spelling if needed, and the next time you say them they come out right. Nothing is added without you, and pairs you discard never come back.
 
-![The candidate window: misheard words struck through in red, an arrow to the suggested spelling in an editable field, the sentence they appeared in, and buttons to discard or add each one](docs/images/candidates.png)
+![The candidates in the dictionary window: misheard words struck through in red, the suggested spelling in an editable field, the sentence they appeared in, which word they will be added to, and buttons to discard or add each one](docs/images/candidates.png)
 
 ### Everything stays on the Mac
 
@@ -65,6 +71,7 @@ Neither your voice nor your text leaves the Mac, and there is no account or bill
 | Esc while recording | Cancel |
 | Return while recording | Stop, paste, then send |
 | ⌃⌥⌘V | Paste the last text again |
+| ⌃⌥⌘D | Fix the selected text and add it to the dictionary |
 
 From the menu-bar icon:
 
