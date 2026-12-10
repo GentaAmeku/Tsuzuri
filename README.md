@@ -48,7 +48,7 @@ Adding a word is one line: type it and press Return. *Suggest readings* proposes
 
 ### Fix it where you noticed
 
-When a word comes out wrong, select it and press ⌃⌥⌘D. Type the right spelling — words already in the dictionary are suggested as you type — and Tsuzuri puts it back in place and remembers the misheard spelling under that word, so it comes out right next time.
+When a word comes out wrong, select it and press ⌃⌥⌘D. Type the right spelling — words already in the dictionary are suggested as you type — and Tsuzuri puts it back in place and remembers the misheard spelling under that word, so it comes out right next time. In apps that don't let Tsuzuri read the selection, type the wrong word in the window instead; it goes into the dictionary without fixing the text in place.
 
 ![The fix window: the misheard ジェミーニ in red, the right spelling Gemini, a note that it will be added to the existing word Gemini, and a choice to replace it from now on](docs/images/fix.png)
 

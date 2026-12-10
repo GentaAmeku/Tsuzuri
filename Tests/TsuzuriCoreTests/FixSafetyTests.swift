@@ -32,7 +32,7 @@ struct PasteBackTests {
     @Test("別のアプリ・読み直せないときは貼らない")
     func otherAppOrUnreadable() {
         #expect(!PasteBack.canPaste(original: original, current: SelectionAnchor(pid: 7, text: "ジェミーニ", range: 10..<15), sameElement: true))
-        #expect(!PasteBack.canPaste(original: original, current: nil, sameElement: nil))
+        #expect(!PasteBack.canPaste(original: original, current: nil, sameElement: false))
     }
 
     @Test("選んだときに範囲が読めなかった欄は、確かめられないので貼らない")
@@ -41,35 +41,48 @@ struct PasteBackTests {
         #expect(!PasteBack.canPaste(original: noRange, current: noRange, sameElement: true))
     }
 
-    @Test("⌘C で読んだ所は、読み直して同じ字が選ばれているときだけ貼る")
-    func copiedSelection() {
-        let copied = SelectionAnchor(pid: 42, text: "ジェミーニ", range: nil)
-        #expect(PasteBack.canPaste(original: copied, current: copied, sameElement: nil))
-        #expect(!PasteBack.canPaste(original: copied, current: SelectionAnchor(pid: 42, text: "別の字", range: nil), sameElement: nil))
+    @Test("同じアプリの別の欄で同じ字が選ばれていても、欄と範囲を確かめられなければ貼らない")
+    func sameTextElsewhereInSameApp() {
+        // ⌘C で読んだときのように範囲も欄も分からない所は、同じ字が選ばれていても貼らない
+        let unproven = SelectionAnchor(pid: 42, text: "ジェミーニ", range: nil)
+        #expect(!PasteBack.canPaste(original: unproven, current: unproven, sameElement: false))
+        #expect(!PasteBack.canPaste(original: unproven, current: unproven, sameElement: true))
+        // 別の欄の、たまたま同じ範囲
+        #expect(!PasteBack.canPaste(original: original, current: original, sameElement: false))
     }
 }
 
-@Suite("⌘C で読むときのクリップボード")
-struct CopyCheckTests {
-    @Test("送った ⌘C の1回だけ変わり、前のアプリも同じなら読む")
-    func ourCopy() {
-        #expect(CopyCheck.isOurCopy(before: 100, after: 101, sameApp: true))
+@Suite("直すキーを押したときの選んだ字の扱い")
+struct FixStartTests {
+    @Test("アクセシビリティで読めた字は、そのまま選んだ字として使う")
+    func readable() {
+        #expect(FixStart.decide(secureInput: false, accessibilityText: " ジェミーニ ") == .selection("ジェミーニ"))
     }
 
-    @Test("待つ間にほかのコピーが混ざった(2回以上変わった)ら、読まない")
-    func otherCopyMixedIn() {
-        #expect(!CopyCheck.isOurCopy(before: 100, after: 102, sameApp: true))
+    @Test("アクセシビリティで読めないアプリでは、クリップボードを読まず、手で打ってもらう")
+    func unreadableFallsBackToManualEntry() {
+        // ⌘C に応えないアプリの間に別のアプリがコピーしても、その中身を取り込まない
+        #expect(FixStart.decide(secureInput: false, accessibilityText: nil) == .manualEntry)
+        #expect(FixStart.decide(secureInput: false, accessibilityText: "") == .manualEntry)
     }
 
-    @Test("待つ間に前のアプリが替わったら、読まない")
-    func appChanged() {
-        #expect(!CopyCheck.isOurCopy(before: 100, after: 101, sameApp: false))
+    @Test("長すぎる字や行をまたぐ字は、文を選んだとみなして手で打ってもらう")
+    func tooLongOrMultiline() {
+        #expect(FixStart.decide(secureInput: false, accessibilityText: String(repeating: "あ", count: 31)) == .manualEntry)
+        #expect(FixStart.decide(secureInput: false, accessibilityText: "一行目\n二行目") == .manualEntry)
+        #expect(FixStart.decide(secureInput: false, accessibilityText: String(repeating: "あ", count: 30)) == .selection(String(repeating: "あ", count: 30)))
     }
 
-    @Test("読んだあとにほかのコピーがあれば、元の中身へ戻さない(そのコピーを消さない)")
-    func restoreOnlyIfUntouched() {
-        #expect(CopyCheck.canRestore(copied: 101, now: 101))
-        #expect(!CopyCheck.canRestore(copied: 101, now: 102))
+    @Test("安全な入力の間は、読めた字があっても使わない")
+    func secureInput() {
+        #expect(FixStart.decide(secureInput: true, accessibilityText: "ジェミーニ") == .secureInput)
+        #expect(FixStart.decide(secureInput: true, accessibilityText: nil) == .secureInput)
+    }
+
+    @Test("貼り直す前の読み直しも、安全な入力の間はしない")
+    func readAgain() {
+        #expect(FixStart.mayReadAgain(secureInput: false))
+        #expect(!FixStart.mayReadAgain(secureInput: true))
     }
 }
 

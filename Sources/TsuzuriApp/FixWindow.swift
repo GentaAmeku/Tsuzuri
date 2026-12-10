@@ -6,30 +6,24 @@ import TsuzuriCore
 import TsuzuriEngines
 
 /// 使うアプリで選ばれた字を読む(設計書「誤りに気づいたときに直す(段階5)」)。
-/// アクセシビリティ API の選ばれた文字の属性で読み、読めないアプリ(Electron 製など)ではクリップボードを借りて ⌘C で読み、すぐ戻す
+/// アクセシビリティ API の選ばれた文字の属性でだけ読む。読めないアプリ(Electron 製など)では、クリップボードは使わず、
+/// 直す窓で出た字を打ってもらう(⌘C で写すと、写した中身がそのアプリのものか確かめられないため)
 enum SelectionReader {
     /// 読んだ選択。貼り直す直前に同じ所かを確かめるため、入力欄の要素と範囲も残す
     struct Selection {
         let text: String
         let anchor: SelectionAnchor
-        /// アクセシビリティで読めたときの入力欄
-        let element: AXUIElement?
+        let element: AXUIElement
 
-        /// 貼る直前に読み直した選択と比べ、同じ所がまだ選ばれているか
+        /// 貼る直前に読み直した選択と比べ、同じ欄の同じ範囲がまだ選ばれているか
         func stillSelected(_ current: Selection?) -> Bool {
-            let sameElement = element.map { original in current?.element.map { CFEqual(original, $0) } ?? false }
+            let sameElement = current.map { CFEqual(element, $0.element) } ?? false
             return PasteBack.canPaste(original: anchor, current: current?.anchor, sameElement: sameElement)
         }
     }
 
-    /// - Parameter pid: 読むアプリ(いちばん前のアプリ)。⌘C で読むとき、待つ間に前のアプリが替わっていないかを見る
-    static func read(pid: pid_t) async -> Selection? {
-        if let selection = accessibilitySelection(pid: pid), !selection.text.isEmpty { return selection }
-        guard let text = await copySelection(pid: pid) else { return nil }
-        return Selection(text: text, anchor: SelectionAnchor(pid: pid, text: text, range: nil), element: nil)
-    }
-
-    static func accessibilitySelection(pid: pid_t) -> Selection? {
+    /// - Parameter pid: 読むアプリ(いちばん前のアプリ)。入力欄がそのアプリのものでなければ読まない
+    static func read(pid: pid_t) -> Selection? {
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.3)
         var focused: CFTypeRef?
@@ -40,7 +34,7 @@ enum SelectionReader {
         guard AXUIElementGetPid(element, &owner) == .success, owner == pid else { return nil }
         var selected: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXSelectedTextAttribute as CFString, &selected) == .success,
-              let text = selected as? String else { return nil }
+              let text = selected as? String, !text.isEmpty else { return nil }
         // 範囲が読めないと、貼る直前に同じ所かを確かめられない(その場合は貼らない)
         var rangeValue: CFTypeRef?
         var range: Range<Int>?
@@ -53,56 +47,13 @@ enum SelectionReader {
         }
         return Selection(text: text, anchor: SelectionAnchor(pid: pid, text: text, range: range), element: element)
     }
-
-    static let copyTimeout = Duration.milliseconds(300)
-    static let copyPollInterval = Duration.milliseconds(20)
-
-    /// ⌘C を送って選んだ字を写し、元の中身へ戻す。何も選ばれていなければ nil。
-    /// 変化が自分の ⌘C によるものと確かめられないとき(2回以上変わった・前のアプリが替わった)は、読まず、戻しもしない
-    /// (待つ間に本人やほかのアプリがしたコピーを取り込んだり、消したりしないため)
-    static func copySelection(pid: pid_t) async -> String? {
-        let pasteboard = NSPasteboard.general
-        let saved = Paster.snapshot(pasteboard)
-        let before = pasteboard.changeCount
-        sendCommandC()
-        var waited = Duration.zero
-        while pasteboard.changeCount == before, waited < copyTimeout {
-            try? await Task.sleep(for: copyPollInterval)
-            waited += copyPollInterval
-        }
-        let copied = pasteboard.changeCount
-        guard copied != before else { return nil }
-        let sameApp = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
-        guard CopyCheck.isOurCopy(before: before, after: copied, sameApp: sameApp) else { return nil }
-        let text = pasteboard.string(forType: .string)
-        if CopyCheck.canRestore(copied: copied, now: pasteboard.changeCount) {
-            pasteboard.clearContents()
-            if !saved.isEmpty { pasteboard.writeObjects(saved) }
-        }
-        return text
-    }
-
-    static func sendCommandC() {
-        let source = CGEventSource(stateID: .combinedSessionState)
-        source?.setLocalEventsFilterDuringSuppressionState(
-            [.permitLocalMouseEvents, .permitSystemDefinedEvents],
-            state: .eventSuppressionStateSuppressionInterval
-        )
-        let cKey: CGKeyCode = 8
-        for keyDown in [true, false] {
-            guard let event = CGEvent(keyboardEventSource: source, virtualKey: cKey, keyDown: keyDown) else { continue }
-            event.flags = .maskCommand
-            event.setIntegerValueField(.eventSourceUserData, value: KeyMonitor.syntheticMarker)
-            event.post(tap: .cghidEventTap)
-        }
-    }
 }
 
 /// 直す窓の中身。出た字・正しい表記・読みを打ち、辞書に入れる。すでにある語なら、その語の置き換え元に足す
 @Observable
 final class FixModel {
     /// 選んだ字が長すぎるときは、文を選んだとみなして窓の中で選び直してもらう
-    static let maximumSelection = 30
+    static let maximumSelection = FixStart.maximumSelection
 
     var heard: String {
         didSet { if heard != oldValue { modeTouched = false } }
@@ -116,6 +67,8 @@ final class FixModel {
     let context: String?
     /// 使うアプリで字を選んで押したか(選んでいれば、入れたあとにその所へ正しい表記を貼る)
     let fromSelection: Bool
+    /// 窓の上に出す知らせ(選んだ字を読めず、手で打ってもらうときなど)
+    let note: String?
     private(set) var readingSuggestions: [String] = []
     private(set) var suggestingReadings = false
     private(set) var message: String?
@@ -123,10 +76,11 @@ final class FixModel {
     @ObservationIgnored let dictionary: DictionaryStore
     @ObservationIgnored var onFinish: ((DictionaryFix.Result?) -> Void)?
 
-    init(heard: String, context: String?, fromSelection: Bool, dictionary: DictionaryStore) {
+    init(heard: String, context: String?, fromSelection: Bool, note: String? = nil, dictionary: DictionaryStore) {
         self.heard = heard
         self.context = context
         self.fromSelection = fromSelection
+        self.note = note
         self.dictionary = dictionary
         if let reading = DictionaryTerms.reading(heard) { self.reading = reading }
         surface = suggestions.first ?? ""
@@ -246,6 +200,9 @@ struct FixView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let note = model.note {
+                Text(note).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
             if !model.fromSelection, let context = model.context {
                 Text("直す所を選んでください").font(.caption).foregroundStyle(.secondary)
                 SelectableText(text: context, selection: $model.heard)

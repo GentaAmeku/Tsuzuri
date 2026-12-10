@@ -17,39 +17,43 @@ public struct SelectionAnchor: Equatable, Sendable {
 }
 
 /// 直したあと、選んだ所へ正しい表記を貼り直してよいか(設計書「誤りに気づいたときに直す(段階5)」)。
-/// アプリが同じでも、別の欄や別の所を選んでいれば、そこを上書きしてしまうので貼らない
+/// アプリが同じでも、別の欄や別の所を選んでいれば、そこを上書きしてしまう。
+/// アクセシビリティで、同じ欄の同じ範囲に同じ字がまだ選ばれていると確かめられたときだけ貼る。確かめられなければ貼らない
 public enum PasteBack {
     /// - Parameters:
     ///   - original: 直す窓を出したときに選んでいた所
     ///   - current: 貼る直前に読み直した所。読めなければ nil
-    ///   - sameElement: 貼る直前の入力欄が、選んだときと同じ要素か。選んだときにアクセシビリティで読めず、
-    ///     要素を比べられない(⌘C で読んだ)ときは nil
-    public static func canPaste(original: SelectionAnchor, current: SelectionAnchor?, sameElement: Bool?) -> Bool {
-        guard let current, current.pid == original.pid, current.text == original.text else { return false }
-        if let sameElement {
-            // アクセシビリティで読めた所は、同じ欄の同じ範囲がまだ選ばれているときだけ。範囲が読めなければ確かめられないので貼らない
-            guard sameElement, let range = original.range else { return false }
-            return current.range == range
-        }
-        // ⌘C で読んだ所は、要素を比べられないので、同じアプリでもう一度 ⌘C で読み、同じ字が選ばれていることで確かめる
-        return original.range == nil && current.range == nil
+    ///   - sameElement: 貼る直前の入力欄が、選んだときと同じ要素か
+    public static func canPaste(original: SelectionAnchor, current: SelectionAnchor?, sameElement: Bool) -> Bool {
+        guard sameElement, let current, current.pid == original.pid, current.text == original.text,
+              let range = original.range else { return false }
+        return current.range == range
     }
 }
 
-/// ⌘C で選んだ字を読むとき、クリップボードの変化が自分の送った ⌘C によるものかを確かめる。
-/// 確かめられないとき(待つ間にほかのコピーが混ざった・前のアプリが替わった)は、読まず、元の中身へ戻しもしない
-public enum CopyCheck {
-    /// - Parameters:
-    ///   - before: ⌘C を送る直前のクリップボードの変更回数
-    ///   - after: 読もうとする時点の変更回数
-    ///   - sameApp: ⌘C を送ったアプリが、まだいちばん前にあるか
-    public static func isOurCopy(before: Int, after: Int, sameApp: Bool) -> Bool {
-        sameApp && after == before + 1
+/// 直すキーを押したとき、使うアプリで選んだ字をどう扱うか。
+/// 選んだ字はアクセシビリティでだけ読む。⌘C で写して読むと、写した中身がどのアプリのものか確かめられず、
+/// 待つ間にほかのアプリがしたコピーを取り込んだり消したりしうるので、クリップボードは読まない
+public enum FixStart: Equatable {
+    /// パスワード欄などの安全な入力の間。何も読まない
+    case secureInput
+    /// 選んだ字を読めた。入れたあと、その所へ貼り直せる
+    case selection(String)
+    /// 読めなかった(選んでいない・アクセシビリティで読めないアプリ・長すぎる)。直す窓で、出た字を打つか直前の文から選んでもらう
+    case manualEntry
+
+    public static let maximumSelection = 30
+
+    public static func decide(secureInput: Bool, accessibilityText: String?) -> FixStart {
+        if secureInput { return .secureInput }
+        guard let text = accessibilityText?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty,
+              text.count <= maximumSelection, !text.contains(where: \.isNewline) else { return .manualEntry }
+        return .selection(text)
     }
 
-    /// 元の中身へ戻してよいか。読んだあとにほかのコピーがあれば、それを消さない
-    public static func canRestore(copied: Int, now: Int) -> Bool {
-        now == copied
+    /// 貼り直す前に選んだ所を読み直してよいか。安全な入力に替わっていたら読まない(貼りもしない)
+    public static func mayReadAgain(secureInput: Bool) -> Bool {
+        !secureInput
     }
 }
 

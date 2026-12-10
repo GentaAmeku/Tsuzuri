@@ -408,8 +408,8 @@ final class DictationController {
 
     // MARK: 誤りを選んで直す(段階5)
 
-    /// 直すキー(⌃⌥⌘D)とメニューから。使うアプリで選んだ字を読み、直す窓を出す。
-    /// 選ばずに押したときは、直前に貼った文を窓に出し、窓の中で直す所を選んでもらう
+    /// 直すキー(⌃⌥⌘D)とメニューから。使うアプリで選んだ字をアクセシビリティで読み、直す窓を出す。
+    /// 読めないとき(選んでいない・読めないアプリ)は、クリップボードは読まず、窓で出た字を打ってもらう(直前の文があれば、そこから選べる)
     func fixSelection(fromMenu: Bool = false) {
         guard phase == .idle else { return }
         if IsSecureEventInputEnabled() {
@@ -420,21 +420,27 @@ final class DictationController {
             if fromMenu { try? await Task.sleep(for: .milliseconds(150)) }
             let target = NSWorkspace.shared.frontmostApplication
             let ours = target?.processIdentifier == ProcessInfo.processInfo.processIdentifier
+            // 待つ間に安全な入力へ替わっていることがあるので、読む直前にもう一度確かめる
+            let secure = IsSecureEventInputEnabled()
             var selection: SelectionReader.Selection?
-            if !ours, let pid = target?.processIdentifier {
-                selection = await SelectionReader.read(pid: pid)
+            if !secure, !ours, let pid = target?.processIdentifier {
+                selection = SelectionReader.read(pid: pid)
             }
-            var selected = selection?.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let text = selected, text.isEmpty || text.count > FixModel.maximumSelection || text.contains(where: \.isNewline) {
+            let start = FixStart.decide(secureInput: secure, accessibilityText: selection?.text)
+            let selected: String?
+            switch start {
+            case .secureInput:
+                return hud.notice("パスワードなどの安全な入力の間は、選んだ字を読みません")
+            case .selection(let text):
+                selected = text
+            case .manualEntry:
                 selected = nil
                 selection = nil
             }
             dictionary.reloadIfChanged()
             let context = lastDelivered ?? lastText
-            guard selected != nil || context != nil else {
-                return hud.notice("直す字を選んでから押してください")
-            }
-            let model = FixModel(heard: selected ?? "", context: context, fromSelection: selected != nil, dictionary: dictionary)
+            let note: String? = selected == nil && !ours ? "選んだ字を読めませんでした。出た字を打つか、直前の文から選んでください(選んだ所は直さず、辞書に入れるだけです)" : nil
+            let model = FixModel(heard: selected ?? "", context: context, fromSelection: selected != nil, note: note, dictionary: dictionary)
             model.onFinish = { [weak self] result in
                 guard let self else { return }
                 self.fixPanel.close()
@@ -460,7 +466,11 @@ final class DictationController {
             return hud.notice(added + "。次の音声入力から効きます")
         }
         try? await Task.sleep(for: .milliseconds(250))
-        let current = await SelectionReader.read(pid: target.processIdentifier)
+        // 読み直す直前に、安全な入力(パスワード欄など)に替わっていないかを確かめる。替わっていれば読まず、貼らない
+        guard FixStart.mayReadAgain(secureInput: IsSecureEventInputEnabled()) else {
+            return hud.notice(added + "。安全な入力の間なので、貼り直していません")
+        }
+        let current = SelectionReader.read(pid: target.processIdentifier)
         guard selection.stillSelected(current) else {
             return hud.notice(added + "。選んだ所が変わっていたので、貼り直していません")
         }
