@@ -165,13 +165,18 @@ git pull
 
 Then run the setup again: `/tsuzuri-setup` in Claude Code, `$tsuzuri-setup` in Codex CLI, or ask other agents "Set this up by following SETUP.md." It starts with the checklist. Section 4 reports the app as `outdated` and rebuilds it; the other sections stay done.
 
+If the user updates from a version older than 2026-12-10, their Soniox API key is still there. Tsuzuri no longer uses Soniox (recognition runs on the Mac only), so after confirming with the user, do both of these. Never print the key.
+
+1. Ask the user to revoke the key in the Soniox console (the agent cannot do this).
+2. Delete the Keychain item: `security delete-generic-password -s Tsuzuri.Soniox -a api-key` (if there is no such item, it only reports that it was not found and changes nothing).
+
 ## Appendix B. Uninstall
 
 Ask before each step; the second one deletes the user's dictionary and history.
 
 1. Quit Tsuzuri (menu bar icon > **Tsuzuri を終了**) and delete `/Applications/Tsuzuri.app`.
 2. Delete the data and models: `~/Library/Application Support/Tsuzuri` and `~/Library/Caches/Tsuzuri`.
-3. Delete the preferences: `defaults delete work.ameku.Tsuzuri`.
+3. Delete the preferences: `defaults delete work.ameku.Tsuzuri`. If the user ran a version older than 2026-12-10, also delete the Soniox API key: `security delete-generic-password -s Tsuzuri.Soniox -a api-key` (and ask them to revoke it in the Soniox console, as in Appendix A).
 4. Ask the user to remove Tsuzuri from **System Settings > Privacy & Security > Microphone** and **Accessibility**, and from **Login Items** if they turned it on.
 
 Apple's Japanese speech model belongs to macOS and stays.

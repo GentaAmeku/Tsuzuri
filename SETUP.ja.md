@@ -165,13 +165,18 @@ git pull
 
 そのあとセットアップを流し直す: Claude Code は `/tsuzuri-setup`、Codex CLI は `$tsuzuri-setup`、ほかのエージェントには「SETUP.md のとおりに入れて」。チェックリストから始まり、節4がアプリを `outdated` と言ってビルドし直す。ほかの節は済んだまま。
 
+2026-12-10 より前の版から更新したときは、Soniox の API キーが残っている。いまの Tsuzuri は Soniox を使わない(認識は Mac の中だけ)ので、利用者に確かめてから次の2つを進める。キーの中身は出力しない。
+
+1. 利用者に、Soniox のコンソールでそのキーを失効させてもらう(キーはエージェントからは消せない)
+2. キーチェーンの項目を消す: `security delete-generic-password -s Tsuzuri.Soniox -a api-key`(項目が無ければ「見つからない」と出るだけで、何も変わらない)
+
 ## 付録B. 外す
 
 1つずつ利用者に確かめてから進める。2つ目は利用者の辞書と履歴を消す。
 
 1. Tsuzuri を終了し(メニューバーのアイコン > **Tsuzuri を終了**)、`/Applications/Tsuzuri.app` を消す
 2. データとモデルを消す: `~/Library/Application Support/Tsuzuri` と `~/Library/Caches/Tsuzuri`
-3. 設定を消す: `defaults delete work.ameku.Tsuzuri`
+3. 設定を消す: `defaults delete work.ameku.Tsuzuri`。2026-12-10 より前の版を使っていたなら、Soniox の API キーも消す: `security delete-generic-password -s Tsuzuri.Soniox -a api-key`(付録Aのとおり、Soniox のコンソールでの失効も利用者に頼む)
 4. **システム設定 > プライバシーとセキュリティ** の **マイク** と **アクセシビリティ**、入れていたなら **ログイン項目** から、利用者に Tsuzuri を外してもらう
 
 Apple の日本語の認識モデルは macOS のものなので残る。

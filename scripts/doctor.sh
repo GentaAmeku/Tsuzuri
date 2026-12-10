@@ -11,7 +11,7 @@ setopt pipe_fail
 
 ROOT=${0:A:h:h}
 APP=/Applications/Tsuzuri.app
-DOMAIN=work.ameku.Tsuzuri
+DOMAIN=${TSUZURI_DEFAULTS_DOMAIN:-work.ameku.Tsuzuri}  # 差し替えはテスト(scripts/test-doctor.sh)だけ
 SUPPORT="$HOME/Library/Application Support/Tsuzuri"
 MODELS="$HOME/Library/Caches/Tsuzuri/models"
 WHISPER_MODEL=large-v3-v20240930_626MB
@@ -78,7 +78,10 @@ else
 fi
 
 # 5. 認識: 貼る文字を作る認識(WhisperKit か Haas-ja)を選んだか
+# 旧版で「Mac 内だけ」(localOnly=1)にして認識を選ばずに使っていた人は、アプリと同じく既定の WhisperKit とみなす。
+# 保存した localEngine があれば、そちらを優先する
 engine=$(pref localEngine)
+if [[ -z $engine && $(pref localOnly) == 1 ]]; then engine=whisperkit; fi
 case $engine in
   whisperkit) add recognizer ok 5 "WhisperKit" ;;
   haas) add recognizer ok 5 "Haas-ja" ;;

@@ -111,4 +111,5 @@ swift build && .build/debug/TsuzuriApp --render-hud /tmp/tsuzuri-hud
 ```bash
 swift build
 swift test
+zsh scripts/test-doctor.sh   # doctor の節5の回帰テスト(使い捨ての defaults のドメインを使う)
 ```
