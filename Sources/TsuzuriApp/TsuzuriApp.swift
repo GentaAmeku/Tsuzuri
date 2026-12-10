@@ -7,6 +7,8 @@ import TsuzuriEngines
 extension KeyboardShortcuts.Name {
     /// 直前の文字をもう一度貼る。設定の窓で変えられる
     static let pasteLast = Self("pasteLast", default: .init(.v, modifiers: [.control, .option, .command]))
+    /// 貼った文の誤りを選んで直す(段階5)。設定の窓で変えられる
+    static let fixSelection = Self("fixSelection", default: .init(.d, modifiers: [.control, .option, .command]))
 }
 
 @main
@@ -117,20 +119,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
-        // 辞書の窓を写し取って終わる(--render-dictionary <フォルダ>)
+        // 辞書の窓(語・候補)と直す窓を写し取って終わる(--render-dictionary <フォルダ> [--select <語>])
         if let index = CommandLine.arguments.firstIndex(of: "--render-dictionary"), index + 1 < CommandLine.arguments.count {
             let directory = URL(filePath: CommandLine.arguments[index + 1], directoryHint: .isDirectory)
             Task {
-                await DictionaryWindow.render(store: controller.dictionary, to: directory)
-                exit(0)
-            }
-            return
-        }
-        // 候補の窓を写し取って終わる(--render-candidates <フォルダ>)
-        if let index = CommandLine.arguments.firstIndex(of: "--render-candidates"), index + 1 < CommandLine.arguments.count {
-            let directory = URL(filePath: CommandLine.arguments[index + 1], directoryHint: .isDirectory)
-            Task {
-                await CandidateWindow.render(store: controller.candidates, to: directory)
+                let selectIndex = CommandLine.arguments.firstIndex(of: "--select")
+                let select = selectIndex.flatMap { $0 + 1 < CommandLine.arguments.count ? CommandLine.arguments[$0 + 1] : nil }
+                await DictionaryWindow.render(store: controller.dictionary, candidates: controller.candidates, to: directory, select: select)
+                await FixPanel.render(dictionary: controller.dictionary, to: directory)
                 exit(0)
             }
             return
@@ -159,6 +155,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         KeyboardShortcuts.onKeyUp(for: .pasteLast) { [controller] in
             controller.pasteLast()
+        }
+        KeyboardShortcuts.onKeyUp(for: .fixSelection) { [controller] in
+            controller.fixSelection()
         }
         controller.start()
         #if DEBUG

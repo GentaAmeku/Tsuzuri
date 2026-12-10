@@ -89,14 +89,18 @@ final class RecordingHUD {
         }
     }
 
-    /// 貼り終えた。停止ボタンの場所にチェックを描いてから消す
-    func complete() {
+    /// 貼り終えた。停止ボタンの場所にチェックを描いてから消す。`hint` があれば、チェックのあとに短く出す(誤りの直し方の案内)
+    func complete(hint: String? = nil) {
         guard mode == .recording || mode == .finishing else { return hide() }
         setMode(.done)
         noticeTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(700))
-            guard !Task.isCancelled, self?.mode == .done else { return }
-            self?.hide()
+            guard !Task.isCancelled, let self, self.mode == .done else { return }
+            if let hint {
+                self.notice(hint)
+            } else {
+                self.hide()
+            }
         }
     }
 
@@ -614,6 +618,7 @@ extension RecordingHUD {
             ("text", .recording, true, false),
             ("finishing", .finishing, true, true),
             ("notice", .notice("入力欄が無いので、クリップボードに残しました"), false, false),
+            ("fix-hint", .notice("違っていたら、その所を選んで ⌃⌥⌘D で直せます"), false, false),
         ]
         for theme in HUDTheme.allCases {
             for sample in samples {

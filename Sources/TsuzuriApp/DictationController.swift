@@ -1,5 +1,6 @@
 import AppKit
 import Carbon
+import KeyboardShortcuts
 import Observation
 import os
 import TsuzuriCore
@@ -37,9 +38,11 @@ final class DictationController {
     @ObservationIgnored private var livePreview: Task<AppleSpeechLive?, Never>?
     @ObservationIgnored private static let liveLogger = Logger(subsystem: "work.ameku.Tsuzuri", category: "live")
     @ObservationIgnored private var chordTimer: Task<Void, Never>?
+    /// 直前に貼った文(直す窓で、選ばずに直すとき)
+    @ObservationIgnored private(set) var lastDelivered: String?
     @ObservationIgnored private lazy var settingsWindow = SettingsWindow(controller: self)
-    @ObservationIgnored private lazy var dictionaryWindow = DictionaryWindow(store: dictionary)
-    @ObservationIgnored private lazy var candidateWindow = CandidateWindow(store: candidates)
+    @ObservationIgnored private lazy var dictionaryWindow = DictionaryWindow(store: dictionary, candidates: candidates)
+    @ObservationIgnored private let fixPanel = FixPanel()
 
     init() {
         local = LocalRecognizer(choice: store.localEngine)
@@ -273,9 +276,10 @@ final class DictationController {
         }
         hud.showFinishing("Mac 内で認識しています")
         do {
-            let text = try await local.transcribe(samples, hints: dictionary.hintEntries())
+            let hints = dictionary.hintEntries()
+            let text = try await local.transcribe(samples, hints: hints)
             guard !run.isCancelled else { return }
-            await deliver(text, engine: local.choice.rawValue, audio: audio, startedAt: run.startedAt)
+            await deliver(text, engine: local.choice.rawValue, audio: audio, startedAt: run.startedAt, samples: samples, hints: hints)
         } catch {
             guard !run.isCancelled else { return }
             let message = "\(error)"
@@ -285,16 +289,17 @@ final class DictationController {
         }
     }
 
-    /// 整えて貼り、履歴と使われた回数を残す。貼ったあとに裏で辞書の候補を洗い出す
-    private func deliver(_ text: String, engine: String, audio: String?, startedAt: Date) async {
+    /// 整えて貼り、履歴と使われた回数を残す。貼ったあとに裏で辞書の候補を洗い出し、Haas-ja ならヒントの誤爆を調べる
+    private func deliver(_ text: String, engine: String, audio: String?, startedAt: Date, samples: [Float], hints: [DictionaryEntry]) async {
         guard !text.isEmpty else {
             hud.notice("聞き取れる言葉がありませんでした")
             return
         }
         let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        let shaped = dictionary.shaper(waObunSpacing: store.waObunSpacing).shape(text)
+        let shapedResult = dictionary.shaper(waObunSpacing: store.waObunSpacing).shapeReporting(text)
+        let shaped = shapedResult.text
         store.record(HistoryEntry(date: startedAt, app: app, engine: engine, raw: text, text: shaped, audio: audio))
-        dictionary.recordUsage(in: shaped)
+        lastDelivered = shaped
         let submit = submitAfterPaste
         submitAfterPaste = false
         let target = pasteTarget
@@ -303,14 +308,43 @@ final class DictationController {
         case .pasted:
             // 録音中に Return が押されていたら、貼り終えてから送る
             if submit { Paster.sendReturn() }
-            // 貼り終えたら、停止ボタンの場所にチェックを描いてから消す
-            hud.complete()
+            // 貼り終えたら、停止ボタンの場所にチェックを描き、誤りの直し方を案内してから消す(毎回出す。2026-12-10 本人)
+            hud.complete(hint: fixHint)
         case .clipboardOnly:
             hud.notice(submit ? "入力欄が無いので、送らずにクリップボードに残しました" : "入力欄が無いので、クリップボードに残しました")
         case .appChanged:
             hud.notice(submit ? "貼る前にアプリが替わったので、送らずにクリップボードに残しました" : "貼る前にアプリが替わったので、クリップボードに残しました")
         }
         candidates.scan(shaped, app: app)
+        checkMisfires(raw: text, shaped: shapedResult, samples: samples, hints: hints, app: app)
+    }
+
+    /// 貼ったあとの直し方の案内
+    var fixHint: String? {
+        guard let shortcut = KeyboardShortcuts.getShortcut(for: .fixSelection) else { return nil }
+        return "違っていたら、その所を選んで \(shortcut.description) で直せます"
+    }
+
+    /// Haas-ja のとき、ヒントとして渡した辞書の語が出た文は、ヒントなしでも認識して比べる(設計書「ヒントの誤爆を見つける」)。
+    /// 比べたあとに使われた回数を数える。WhisperKit は1回に数秒かかるので比べない。ヒントなしの認識に失敗したら、比べずに数える
+    private func checkMisfires(raw: String, shaped: (text: String, replacements: [TermReplacer.Replacement]), samples: [Float], hints: [DictionaryEntry], app: String?) {
+        let surfaces = hints.map(\.surface)
+        guard local.choice == .haas, !samples.isEmpty, HintMisfire.appears(surfaces, in: raw) else {
+            dictionary.recordDelivery(shaped.text, replacements: shaped.replacements)
+            return
+        }
+        let entries = dictionary.dictionary.entries
+        Task {
+            var findings: [HintMisfire.Finding] = []
+            do {
+                let plain = try await local.transcribe(samples, hints: [])
+                findings = HintMisfire.compare(hinted: raw, plain: plain, hintedSurfaces: surfaces, entries: entries)
+            } catch {
+                NSLog("Tsuzuri: ヒントなしの認識に失敗したので、誤爆を調べません: \(error)")
+            }
+            dictionary.recordDelivery(shaped.text, replacements: shaped.replacements, findings: findings)
+            candidates.addMisfires(findings, app: app)
+        }
     }
 
     // MARK: メニューと設定
@@ -349,8 +383,9 @@ final class DictationController {
                 return hud.notice("録音を読めません(\(error))")
             }
             do {
-                let text = try await local.transcribe(samples, hints: dictionary.hintEntries())
-                await deliver(text, engine: local.choice.rawValue, audio: name, startedAt: Date())
+                let hints = dictionary.hintEntries()
+                let text = try await local.transcribe(samples, hints: hints)
+                await deliver(text, engine: local.choice.rawValue, audio: name, startedAt: Date(), samples: samples, hints: hints)
             } catch {
                 hud.notice("認識し直せませんでした(\(error))")
             }
@@ -363,11 +398,67 @@ final class DictationController {
     }
 
     func showDictionary() {
-        dictionaryWindow.show()
+        dictionaryWindow.show(section: .words)
     }
 
+    /// 辞書の候補は、辞書の窓の「候補」に出す(段階5)
     func showCandidates() {
-        candidateWindow.show()
+        dictionaryWindow.show(section: .candidates)
+    }
+
+    // MARK: 誤りを選んで直す(段階5)
+
+    /// 直すキー(⌃⌥⌘D)とメニューから。使うアプリで選んだ字を読み、直す窓を出す。
+    /// 選ばずに押したときは、直前に貼った文を窓に出し、窓の中で直す所を選んでもらう
+    func fixSelection(fromMenu: Bool = false) {
+        guard phase == .idle else { return }
+        if IsSecureEventInputEnabled() {
+            return hud.notice("パスワードなどの安全な入力の間は、選んだ字を読みません")
+        }
+        Task {
+            // メニューから選んだときは、メニューが閉じて元のアプリに戻るのを待つ
+            if fromMenu { try? await Task.sleep(for: .milliseconds(150)) }
+            let target = NSWorkspace.shared.frontmostApplication
+            let ours = target?.processIdentifier == ProcessInfo.processInfo.processIdentifier
+            var selected = ours ? nil : await SelectionReader.read()?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let text = selected, text.isEmpty || text.count > FixModel.maximumSelection || text.contains(where: \.isNewline) {
+                selected = nil
+            }
+            dictionary.reloadIfChanged()
+            let context = lastDelivered ?? lastText
+            guard selected != nil || context != nil else {
+                return hud.notice("直す字を選んでから押してください")
+            }
+            let model = FixModel(heard: selected ?? "", context: context, fromSelection: selected != nil, dictionary: dictionary)
+            let targetPID = ours ? nil : target?.processIdentifier
+            model.onFinish = { [weak self] result in
+                guard let self else { return }
+                self.fixPanel.close()
+                guard let result else {
+                    target?.activate()
+                    return
+                }
+                Task { await self.finishFix(result, model: model, target: target, targetPID: targetPID) }
+            }
+            fixPanel.show(model)
+        }
+    }
+
+    /// 入れたあと、元のアプリに戻し、選んだままの所に正しい表記を貼る。戻れなければ貼らずにクリップボードに残す
+    private func finishFix(_ result: DictionaryFix.Result, model: FixModel, target: NSRunningApplication?, targetPID: pid_t?) async {
+        let added = switch result.outcome {
+        case .added: "「\(result.surface)」を辞書に足しました"
+        case .extended: "「\(model.heard)」を「\(result.surface)」に足しました"
+        case .unchanged: "「\(result.surface)」はもう辞書にあります"
+        }
+        guard model.fromSelection, let target, target.activate() else {
+            return hud.notice(added + "。次の音声入力から効きます")
+        }
+        try? await Task.sleep(for: .milliseconds(250))
+        switch await Paster.paste(result.surface, target: targetPID) {
+        case .pasted: hud.notice(added + "。選んだ所も直しました")
+        case .clipboardOnly, .appChanged: hud.notice(added + "。直した表記はクリップボードに残しました")
+        }
     }
 
     /// 動作の確かめ用。録音中の表示を見本の文字で出し、少したったら確定待ちに変えて消す

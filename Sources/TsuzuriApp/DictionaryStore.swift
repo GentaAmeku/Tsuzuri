@@ -12,24 +12,33 @@ final class DictionaryStore {
 
     @ObservationIgnored let dictionaryURL: URL
     @ObservationIgnored private let usageURL: URL
-    @ObservationIgnored private var usage: [String: TermUsage] = [:]
+    /// 語ごとの使われ方。辞書の窓が成績を出すので、変わったら窓にも知らせる
+    private(set) var usage: [String: TermUsage] = [:]
     @ObservationIgnored private var loadedModificationDate: Date?
 
     init(directory: URL) {
         dictionaryURL = directory.appending(path: "dictionary.json")
         usageURL = directory.appending(path: "usage.json")
-        seedIfNeeded()
+        let seeded = seedIfNeeded()
         reloadIfChanged()
         if let data = try? Data(contentsOf: usageURL), let file = try? Self.decoder.decode(UsageFile.self, from: data) {
             usage = file.terms
         }
+        if seeded {
+            // 最初の辞書の語は、その日に足した語として扱う(14日間はヒントに入る)
+            let now = Date()
+            for entry in dictionary.entries where usage[entry.surface]?.addedAt == nil {
+                usage[entry.surface, default: TermUsage()].addedAt = now
+            }
+            writeUsage()
+        }
     }
 
-    /// 初めて起動したときは、アプリに同梱した最初の辞書(評価用の辞書と同じ語)を置く
-    private func seedIfNeeded() {
+    /// 初めて起動したときは、アプリに同梱した最初の辞書(評価用の辞書と同じ語)を置く。置いたら true
+    private func seedIfNeeded() -> Bool {
         guard !FileManager.default.fileExists(atPath: dictionaryURL.path),
-              let starter = Bundle.main.url(forResource: "starter-dictionary", withExtension: "json") else { return }
-        try? FileManager.default.copyItem(at: starter, to: dictionaryURL)
+              let starter = Bundle.main.url(forResource: "starter-dictionary", withExtension: "json") else { return false }
+        return (try? FileManager.default.copyItem(at: starter, to: dictionaryURL)) != nil
     }
 
     /// ファイルの更新日時
@@ -69,12 +78,99 @@ final class DictionaryStore {
         TextShaper(dictionary: dictionary, waObunSpacing: waObunSpacing)
     }
 
-    /// 整えたあとの文字に出た辞書の語を、使われた回数として数える
-    func recordUsage(in text: String, at date: Date = Date()) {
-        let counts = HintSelector.occurrences(of: dictionary.entries.map(\.surface), in: text)
-        guard !counts.isEmpty else { return }
-        for (surface, count) in counts {
+    /// ヒントを休んでいる語か(30日使われていない語)
+    func isResting(_ entry: DictionaryEntry, now: Date = Date()) -> Bool {
+        HintSelector.isResting(entry, usage: usage, now: now)
+    }
+
+    /// 語の30日間の成績
+    func stats(for surface: String, now: Date = Date()) -> TermStats {
+        (usage[surface] ?? TermUsage()).stats(now: now)
+    }
+
+    /// 貼った文を数える。出た辞書の語を使われた回数に、置き換えで直した所を効き目と化けた表記の回数に足す。
+    /// 誤爆とみなした語は、その文では使われた回数に数えない(誤爆した語が回数を稼いでヒントに居座らないため)
+    func recordDelivery(_ shaped: String, replacements: [TermReplacer.Replacement], findings: [HintMisfire.Finding] = [], at date: Date = Date()) {
+        var counts = HintSelector.occurrences(of: dictionary.entries.map(\.surface), in: shaped)
+        for finding in findings {
+            switch finding.verdict {
+            case .misfire:
+                counts[finding.surface] = max(0, (counts[finding.surface] ?? 0) - 1)
+                usage[finding.surface, default: TermUsage()].record(.misfire, at: date)
+            case .fixed:
+                usage[finding.surface, default: TermUsage()].record(.hintFixed, at: date)
+            case .notNeeded:
+                break
+            }
+        }
+        for (surface, count) in counts where count > 0 {
             usage[surface, default: TermUsage()].record(count, at: date)
+            if let example = Self.example(of: surface, in: shaped) {
+                usage[surface]?.addExample(example)
+            }
+        }
+        for replacement in replacements {
+            usage[replacement.surface, default: TermUsage()].record(.replaced, at: date)
+            usage[replacement.surface]?.recordVariant(replacement.from, at: date)
+        }
+        guard !counts.isEmpty || !replacements.isEmpty || !findings.isEmpty else { return }
+        writeUsage()
+    }
+
+    /// 例: 語の前後20字(候補と同じ長さ。文の全体は残さない)
+    static func example(of surface: String, in text: String) -> String? {
+        guard let range = text.range(of: surface) else { return nil }
+        let before = text[..<range.lowerBound].suffix(CandidateFilter.contextLength)
+        let after = text[range.upperBound...].prefix(CandidateFilter.contextLength)
+        return "…\(before)【\(surface)】\(after)…"
+    }
+
+    /// 直す窓から辞書に入れる。辞書のファイルは書く直前に読み直し、すでにある語ならその語に足す
+    @discardableResult
+    func applyFix(heard: String, surface: String, reading: String, mode: InsertionMode, context: String?) throws -> DictionaryFix.Result? {
+        reloadIfChanged()
+        guard let result = DictionaryFix.apply(heard: heard, surface: surface, reading: reading, mode: mode, to: dictionary.entries) else { return nil }
+        if result.outcome != .unchanged {
+            try save(entries: result.entries, fillers: dictionary.fillers, base: modificationDate)
+        }
+        let now = Date()
+        usage[result.surface, default: TermUsage()].record(.userFixed, at: now)
+        if let context, let example = Self.example(of: heard, in: context) {
+            usage[result.surface]?.addExample(example.replacingOccurrences(of: "【\(heard)】", with: "【\(heard) → \(result.surface)】"))
+        }
+        writeUsage()
+        return result
+    }
+
+    /// 辞書の窓での1つの直しを、その場で保存する。ファイルは書く直前に読み直し、手で直した中身の上に当てる
+    func edit(_ change: ([DictionaryEntry]) -> [DictionaryEntry]?, fillers: [String]? = nil) throws {
+        reloadIfChanged()
+        let next = change(dictionary.entries) ?? dictionary.entries
+        guard next != dictionary.entries || (fillers != nil && fillers != dictionary.fillers) else { return }
+        try save(entries: next, fillers: fillers ?? dictionary.fillers, base: modificationDate)
+    }
+
+    /// 表記を直す。使われた回数は新しい表記に移す
+    func rename(_ surface: String, to newSurface: String) throws {
+        let newSurface = newSurface.trimmingCharacters(in: .whitespaces)
+        guard !newSurface.isEmpty, newSurface != surface else { return }
+        try edit { entries in
+            guard !entries.contains(where: { $0.surface == newSurface }) else { return nil }
+            return entries.map { $0.surface == surface ? $0.with(surface: newSurface) : $0 }
+        }
+        if let moved = usage.removeValue(forKey: surface) {
+            usage[newSurface, default: TermUsage()].absorb(moved)
+            writeUsage()
+        }
+    }
+
+    /// 同じ語の2つを1つにまとめる。使われた回数も足し合わせる
+    func merge(_ source: String, into target: String) throws {
+        reloadIfChanged()
+        guard let entries = DictionaryMerge.merge(source, into: target, entries: dictionary.entries) else { return }
+        try save(entries: entries, fillers: dictionary.fillers, base: modificationDate)
+        if let moved = usage.removeValue(forKey: source) {
+            usage[target, default: TermUsage()].absorb(moved)
         }
         writeUsage()
     }

@@ -224,6 +224,7 @@ struct SettingsView: View {
                     }
                 }
                 KeyboardShortcuts.Recorder("直前の文字をもう一度貼る", name: .pasteLast)
+                KeyboardShortcuts.Recorder("選んだ誤りを直して辞書に入れる", name: .fixSelection)
                 if controller.phase != .idle {
                     Text("録音中は変えられません").font(.caption).foregroundStyle(.secondary)
                 }
@@ -232,6 +233,7 @@ struct SettingsView: View {
             Section("使い方") {
                 Text(usage)
                 Text("録音中に Return で、止めて貼ったあとに送信します。Esc で取り消します。")
+                Text("貼った文に誤りがあれば、その所を選んで直すキーを押すと、正しい表記と読みを打って辞書に入れられます。")
             }
             .font(.callout)
         }
