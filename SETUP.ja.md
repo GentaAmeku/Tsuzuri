@@ -80,7 +80,7 @@ Tsuzuri は Mac の中だけで文字にする(音声も文字も外へ出さな
 | --- | --- | --- |
 | 止めてから貼るまで | 約2秒(長い録音ほど延びる) | 約0.1秒 |
 | 精度 | 英語の語を含む文にやや強い | 日本語の漢字・かなにやや強い |
-| 要るもの | WhisperKit のモデル(約600MB。節6) | speech.cpp と Haas-ja のモデル(約0.66GB。節6) |
+| 要るもの | WhisperKit のモデル(約600MB。節6) | speech.cpp と Haas-ja のモデル(約0.68GB。節6) |
 | メモリ | 約0.15GB | 常に約0.8GB |
 
 あとからメニューの **認識** でいつでも切り替えられる。選んだら残し、読み直すようアプリを起動し直す(`whisperkit` か `haas`)。
@@ -95,7 +95,7 @@ pkill -x TsuzuriApp; sleep 1; open -a Tsuzuri
 doctor は、節5で選んだ認識のモデルと、Apple の日本語の認識モデルを確かめる。大きさを添えて、まとめて聞く。
 
 - **WhisperKit**(Whisper large-v3、約600MB。`~/Library/Caches/Tsuzuri/models` に置く): WhisperKit を選んだときに文字にする。WhisperKit を選んだなら欠かせない
-- **Haas-ja**(約0.66GB。別に入れる speech.cpp(`~/.local` の下)で動く): Haas-ja を選んだときに文字にする。Haas-ja を選んだなら欠かせない
+- **Haas-ja**(Haas-ja-v1.5、約0.68GB。別に入れる speech.cpp 0.20.0 以降(`~/.local` の下)で動く): Haas-ja を選んだときに文字にする。Haas-ja を選んだなら欠かせない
 - **Apple の日本語の認識モデル**(macOS が入れる。大きさはシステムが決める): 話している途中の文字を出す。任意
 
 WhisperKit と Apple のモデルは、よいと言われたら次のとおり入れる(WhisperKit だけなら `--apple` を外す。Haas-ja を選んだなら、WhisperKit は要らないので `--apple-only` で Apple のモデルだけを取る)。
@@ -107,9 +107,11 @@ swift run -c release tsuzuri-eval fetch-model --apple
 Haas-ja は、よいと言われたら次のとおり入れる。
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/nyosegawa/speech.cpp/main/install.sh | sh
-~/.local/bin/speech pull haas-ja-v1.0
+curl -fsSL https://raw.githubusercontent.com/nyosegawa/speech.cpp/v0.20.3/install.sh | sh -s -- --version 0.20.3
+~/.local/bin/speech pull haas-ja-v1.5
 ```
+
+Haas-ja-v1.0 を使っていた場合は、speech.cpp とモデルの両方を上げる(doctor が `outdated` か `missing` と言う)。上の2行で両方が済む。1行目は speech.cpp の前の版を置き換える。前のモデルは残るので、v1.5 で文字にできるのを確かめ、利用者がよいと言ったら `~/.local/bin/speech rm haas-ja-v1.0` で消す。
 
 `~/.local/bin/speech pull` は `~/Library/Caches/speech.cpp/models` に取得する。数分かかる。終わったら、モデルを読み込むようアプリを起動し直す: `pkill -x TsuzuriApp; sleep 1; open -a Tsuzuri`
 
@@ -163,7 +165,7 @@ doctor は、履歴に音声入力が1件以上あるかを確かめる。
 git pull
 ```
 
-そのあとセットアップを流し直す: Claude Code は `/tsuzuri-setup`、Codex CLI は `$tsuzuri-setup`、ほかのエージェントには「SETUP.md のとおりに入れて」。チェックリストから始まり、節4がアプリを `outdated` と言ってビルドし直す。ほかの節は済んだまま。
+そのあとセットアップを流し直す: Claude Code は `/tsuzuri-setup`、Codex CLI は `$tsuzuri-setup`、ほかのエージェントには「SETUP.md のとおりに入れて」。チェックリストから始まり、節4がアプリを `outdated` と言ってビルドし直す。ほかの節は、要るモデルや speech.cpp が変わったとき(節6が `outdated` か `missing` と言う)を除いて、済んだまま。
 
 2026-12-10 より前の版から更新したときは、Soniox の API キーが残っている。いまの Tsuzuri は Soniox を使わない(認識は Mac の中だけ)ので、利用者に確かめてから次の2つを進める。キーの中身は出力しない。
 
@@ -185,4 +187,4 @@ Apple の日本語の認識モデルは macOS のものなので残る。
 
 - **右⌘を押しても何も起きない:** 節7をもう一度見る。設定 > **キー** で録音キーを fn にしているなら、システム設定の **キーボード > 🌐キーを押して** を **何もしない** にする
 - **ビルドが署名のエラーで止まる:** `security find-identity -v -p codesigning` で、有効な Apple Development の証明書が出るかを見る(節3)
-- **「認識: …使えません」と出る:** 選んだ認識のモデル(WhisperKit)か speech.cpp と Haas-ja のモデルが無い。節5と節6をもう一度見る。録音は履歴に残っているので、入れたあとメニューの **直前の録音を認識し直す** で文字にできる
+- **「認識: …使えません」と出る:** 選んだ認識のモデル(WhisperKit)か speech.cpp と Haas-ja のモデルが無いか、古い。節5と節6をもう一度見る。録音は履歴に残っているので、入れたあとメニューの **直前の録音を認識し直す** で文字にできる

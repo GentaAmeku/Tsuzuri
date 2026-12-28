@@ -4,6 +4,7 @@ import TsuzuriCore
 public enum HaasEngineError: Error, CustomStringConvertible {
     case speechNotInstalled
     case modelNotDownloaded
+    case modelNotReadable
     case unsupportedProtocol(Int)
     case failedToStart(String)
     case workerExited
@@ -15,7 +16,9 @@ public enum HaasEngineError: Error, CustomStringConvertible {
         case .speechNotInstalled:
             "speech.cpp の speech が見つかりません(SETUP の節6のとおりに入れてください)"
         case .modelNotDownloaded:
-            "Haas-ja のモデルがありません(約0.66GB。speech pull haas-ja-v1.0 で取得します)"
+            "Haas-ja-v1.5 のモデルがありません(約0.68GB。speech.cpp を \(HaasEngine.minimumSpeechVersion) 以降に上げてから、speech pull haas-ja-v1.5 で取得します。SETUP の節6)"
+        case .modelNotReadable:
+            "この speech.cpp では Haas-ja-v1.5 のモデルを読めません(\(HaasEngine.minimumSpeechVersion) 以降に上げてください。上げても出るなら、モデルを取得し直してください。SETUP の節6)"
         case let .unsupportedProtocol(version):
             "この speech の worker(protocol \(version))には対応していません(protocol \(SpeechWorkerProtocol.version) の版を入れてください)"
         case let .failedToStart(reason):
@@ -33,8 +36,10 @@ public enum HaasEngineError: Error, CustomStringConvertible {
 /// Mac 内の認識の Haas-ja。speech.cpp の `speech worker` を別のプロセスとして起動し、標準入出力でやり取りする。
 /// モデルはパスで渡すので、取得も通信も起きない(設計書「Mac 内の認識は、WhisperKit と Haas-ja から選べる」)
 public final class HaasEngine: @unchecked Sendable {
-    public static let modelFile = "Haas-616M-ja-v1.0-Q8_0.gguf"
-    public static let modelName = "Haas-616M-ja-v1.0-Q8_0"
+    public static let modelFile = "Haas-629M-ja-v1.5-Q8_0.gguf"
+    public static let modelName = "Haas-629M-ja-v1.5-Q8_0"
+    /// v1.5 のモデルを読める最初の版。`scripts/doctor.sh` の `SPEECH_MIN` とそろえる
+    static let minimumSpeechVersion = "0.20.0"
     /// 起動の待ちの上限。初回はモデルの読み込みと GPU の準備で十数秒かかる
     static let startTimeout = 120.0
     /// 1回の要求(15秒以下の音声)の待ちの上限。ふつうは1秒ほどで返る
@@ -132,8 +137,9 @@ public final class HaasEngine: @unchecked Sendable {
                 self?.receive(data)
             }
         }
+        // 終わる直前に書いた理由(fatal)を先に読めるよう、少し待つ。ふつうは標準出力の終わりで先に気づく
         process.terminationHandler = { [weak self] _ in
-            self?.fail(with: .workerExited)
+            DispatchQueue.global().asyncAfter(deadline: .now() + 1) { self?.fail(with: .workerExited) }
         }
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
             lock.withLock { starting = continuation }
@@ -205,8 +211,8 @@ public final class HaasEngine: @unchecked Sendable {
                 defer { starting = nil }
                 return starting
             }?.resume()
-        case let .fatal(reason):
-            fail(with: .failedToStart(reason))
+        case let .fatal(code, reason):
+            fail(with: code == "model_file" ? .modelNotReadable : .failedToStart(reason))
         case let .end(id, text):
             take(id)?.resume(returning: text)
         case let .error(id?, reason):

@@ -94,4 +94,4 @@ What the app can reach — the microphone, Accessibility, the network — and ho
 
 ## License
 
-[MIT](LICENSE). Tsuzuri uses [WhisperKit](https://github.com/argmaxinc/WhisperKit) (MIT), [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) (MIT) and [swift-argument-parser](https://github.com/apple/swift-argument-parser) (Apache 2.0). Optionally, it can call [speech.cpp](https://github.com/nyosegawa/speech.cpp) (MIT) and [Haas-ja-v1.0](https://huggingface.co/third-intelligence/Haas-ja-v1.0) (Apache 2.0), installed separately.
+[MIT](LICENSE). Tsuzuri uses [WhisperKit](https://github.com/argmaxinc/WhisperKit) (MIT), [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) (MIT) and [swift-argument-parser](https://github.com/apple/swift-argument-parser) (Apache 2.0). Optionally, it can call [speech.cpp](https://github.com/nyosegawa/speech.cpp) (MIT) and [Haas-ja-v1.5](https://huggingface.co/third-intelligence/Haas-ja-v1.5) (Apache 2.0), installed separately.

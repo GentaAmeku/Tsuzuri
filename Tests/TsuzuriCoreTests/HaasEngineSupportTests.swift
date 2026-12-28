@@ -72,7 +72,7 @@ struct SpeechWorkerProtocolTests {
 
     @Test("worker の答えを読む", arguments: [
         (#"{"type":"ready","protocol":4,"version":"0.10.1","defaults":{},"model":{"task":"recognition"}}"#, SpeechWorkerProtocol.Message.ready(protocolVersion: 4)),
-        (#"{"type":"fatal","error":{"code":"model_file","option":null,"message":"読めません"}}"#, .fatal("読めません")),
+        (#"{"type":"fatal","error":{"code":"model_file","option":null,"message":"読めません"}}"#, .fatal(code: "model_file", "読めません")),
         (#"{"type":"end","id":"3","text":"差分を確認します。","stop":"complete"}"#, .end(id: "3", text: "差分を確認します。")),
         (#"{"type":"error","id":"3","error":{"code":"invalid_argument","option":"keywords","message":"だめ"}}"#, .error(id: "3", "だめ")),
         (#"{"type":"error","error":{"code":"invalid_argument","message":"だめ"}}"#, .error(id: nil, "だめ")),

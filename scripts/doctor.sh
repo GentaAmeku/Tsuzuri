@@ -15,7 +15,8 @@ DOMAIN=${TSUZURI_DEFAULTS_DOMAIN:-work.ameku.Tsuzuri}  # 差し替えはテス�
 SUPPORT="$HOME/Library/Application Support/Tsuzuri"
 MODELS="$HOME/Library/Caches/Tsuzuri/models"
 WHISPER_MODEL=large-v3-v20240930_626MB
-HAAS_MODEL=Haas-616M-ja-v1.0-Q8_0.gguf
+HAAS_MODEL=Haas-629M-ja-v1.5-Q8_0.gguf
+SPEECH_MIN=0.20.0  # HAAS_MODEL を読める最初の speech.cpp
 
 mode=checklist
 lang=""
@@ -32,6 +33,7 @@ if [[ -z $lang ]]; then
   [[ $first == ja* ]] && lang=ja || lang=en
 fi
 
+autoload -Uz is-at-least
 typeset -a ids statuses sections details
 add() { ids+=("$1"); statuses+=("$2"); sections+=("$3"); details+=("$4") }
 pref() { defaults read "$DOMAIN" "$1" 2>/dev/null }
@@ -94,12 +96,16 @@ if [[ $engine == haas ]]; then
   for candidate in "$HOME/.local/bin/speech" /opt/homebrew/bin/speech /usr/local/bin/speech; do
     if [[ -x $candidate ]]; then speech_bin=$candidate; break; fi
   done
+  speech_version=""
+  [[ -n $speech_bin ]] && speech_version=$(SPEECH_NO_UPDATE_CHECK=1 "$speech_bin" --version 2>/dev/null | sed -n 's/^speech\.cpp \([0-9][0-9.]*\).*/\1/p' | head -1)
   if [[ -z $speech_bin ]]; then
     add haas-model missing 6 "Haas-ja is chosen, but speech.cpp is not installed"
+  elif [[ -z $speech_version ]] || ! is-at-least "$SPEECH_MIN" "$speech_version"; then
+    add haas-model outdated 6 "speech.cpp ${speech_version:-of an unknown version} cannot run Haas-ja-v1.5 ($SPEECH_MIN or later is needed)"
   elif [[ -z $(find "$HOME/Library/Caches/speech.cpp/models" -name "$HAAS_MODEL" -print -quit 2>/dev/null) ]]; then
-    add haas-model missing 6 "Haas-ja is chosen, but its model is not downloaded"
+    add haas-model missing 6 "Haas-ja is chosen, but $HAAS_MODEL is not downloaded"
   else
-    add haas-model ok 6 "$HAAS_MODEL"
+    add haas-model ok 6 "$HAAS_MODEL (speech.cpp $speech_version)"
   fi
 else
   whisper_dir=$(find "$MODELS" -maxdepth 5 -type d -name "*$WHISPER_MODEL" -print -quit 2>/dev/null)
