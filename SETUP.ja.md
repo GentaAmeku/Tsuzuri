@@ -104,14 +104,23 @@ WhisperKit と Apple のモデルは、よいと言われたら次のとおり�
 swift run -c release tsuzuri-eval fetch-model --apple
 ```
 
-Haas-ja は、よいと言われたら次のとおり入れる。
+Haas-ja は、よいと言われたら次の順に入れる。
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/nyosegawa/speech.cpp/v0.20.3/install.sh | sh -s -- --version 0.20.3
-~/.local/bin/speech pull haas-ja-v1.5
-```
+1. speech.cpp。doctor の `haas-model` が「speech.cpp が無い(not installed)」か `outdated` と言うときだけ入れる。モデルだけが足りないなら、入っている版をそのまま使い、この手順を飛ばす(流すと、新しい版が入っていても 0.20.3 に置き換わる)
 
-Haas-ja-v1.0 を使っていた場合は、speech.cpp とモデルの両方を上げる(doctor が `outdated` か `missing` と言う)。上の2行で両方が済む。1行目は speech.cpp の前の版を置き換える。前のモデルは残るので、v1.5 で文字にできるのを確かめ、利用者がよいと言ったら `~/.local/bin/speech rm haas-ja-v1.0` で消す。
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/nyosegawa/speech.cpp/v0.20.3/install.sh | sh -s -- --version 0.20.3
+   ```
+
+2. モデル。speech.cpp を別の場所に入れてあるなら、その `speech` を使う
+
+   ```bash
+   ~/.local/bin/speech pull haas-ja-v1.5
+   ```
+
+doctor がモデルを `damaged` と言ったら、`~/.local/bin/speech rm haas-ja-v1.5` で消してから手順2を流す(壊れたファイルが残っていると、`pull` は取得済みとみなす)。
+
+Haas-ja-v1.0 を使っていた場合も同じ順に進める。前のモデルは残るので、v1.5 で文字にできるのを確かめ、利用者がよいと言ったら `~/.local/bin/speech rm haas-ja-v1.0` で消す。
 
 `~/.local/bin/speech pull` は `~/Library/Caches/speech.cpp/models` に取得する。数分かかる。終わったら、モデルを読み込むようアプリを起動し直す: `pkill -x TsuzuriApp; sleep 1; open -a Tsuzuri`
 

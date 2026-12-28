@@ -1,10 +1,12 @@
 import Foundation
 import TsuzuriCore
 
-public enum HaasEngineError: Error, CustomStringConvertible {
+public enum HaasEngineError: Error, Equatable, CustomStringConvertible {
     case speechNotInstalled
+    /// 版が古いか、確かめられない(nil)
+    case speechTooOld(SpeechVersion?)
     case modelNotDownloaded
-    case modelNotReadable
+    case modelDamaged
     case unsupportedProtocol(Int)
     case failedToStart(String)
     case workerExited
@@ -15,10 +17,12 @@ public enum HaasEngineError: Error, CustomStringConvertible {
         switch self {
         case .speechNotInstalled:
             "speech.cpp の speech が見つかりません(SETUP の節6のとおりに入れてください)"
+        case let .speechTooOld(version):
+            "\(version.map { "speech.cpp \($0) は古く" } ?? "speech.cpp の版を確かめられず")、Haas-ja-v1.5 を動かせません(\(HaasEngine.minimumSpeechVersion) 以降が要ります。SETUP の節6のとおりに上げてください)"
         case .modelNotDownloaded:
-            "Haas-ja-v1.5 のモデルがありません(約0.68GB。speech.cpp を \(HaasEngine.minimumSpeechVersion) 以降に上げてから、speech pull haas-ja-v1.5 で取得します。SETUP の節6)"
-        case .modelNotReadable:
-            "この speech.cpp では Haas-ja-v1.5 のモデルを読めません(\(HaasEngine.minimumSpeechVersion) 以降に上げてください。上げても出るなら、モデルを取得し直してください。SETUP の節6)"
+            "Haas-ja-v1.5 のモデルがありません(約0.68GB。speech pull haas-ja-v1.5 で取得します。SETUP の節6)"
+        case .modelDamaged:
+            "Haas-ja-v1.5 のモデルが壊れています(speech rm haas-ja-v1.5 で消してから、speech pull haas-ja-v1.5 で取り直してください)"
         case let .unsupportedProtocol(version):
             "この speech の worker(protocol \(version))には対応していません(protocol \(SpeechWorkerProtocol.version) の版を入れてください)"
         case let .failedToStart(reason):
@@ -36,10 +40,14 @@ public enum HaasEngineError: Error, CustomStringConvertible {
 /// Mac 内の認識の Haas-ja。speech.cpp の `speech worker` を別のプロセスとして起動し、標準入出力でやり取りする。
 /// モデルはパスで渡すので、取得も通信も起きない(設計書「Mac 内の認識は、WhisperKit と Haas-ja から選べる」)
 public final class HaasEngine: @unchecked Sendable {
-    public static let modelFile = "Haas-629M-ja-v1.5-Q8_0.gguf"
     public static let modelName = "Haas-629M-ja-v1.5-Q8_0"
+    /// `speech pull haas-ja-v1.5` の置き場所(途中のフォルダの名前は SHA-256)と大きさ。`scripts/doctor.sh` の `HAAS_MODEL_PATH`・`HAAS_MODEL_SIZE` とそろえる
+    static let modelPath = "Library/Caches/speech.cpp/models/sakasegawa--Haas-ja-v1.5-GGUF/33e969d6609e7f511b2bdadbbe32630ce86ec68f179c9d8ee51639d07aea294b/Haas-629M-ja-v1.5-Q8_0.gguf"
+    static let modelSize = 683_840_800
     /// v1.5 のモデルを読める最初の版。`scripts/doctor.sh` の `SPEECH_MIN` とそろえる
-    static let minimumSpeechVersion = "0.20.0"
+    static let minimumSpeechVersion = SpeechVersion(0, 20, 0)
+    /// `speech --version` の待ちの上限
+    static let versionTimeout = 10.0
     /// 起動の待ちの上限。初回はモデルの読み込みと GPU の準備で十数秒かかる
     static let startTimeout = 120.0
     /// 1回の要求(15秒以下の音声)の待ちの上限。ふつうは1秒ほどで返る
@@ -64,11 +72,16 @@ public final class HaasEngine: @unchecked Sendable {
 
     /// `speech worker` を起動し、モデルの読み込みが終わるまで待つ。`speech` もモデルも取得しない
     public static func load() async throws -> HaasEngine {
-        let home = FileManager.default.homeDirectoryForCurrentUser
+        try await load(home: FileManager.default.homeDirectoryForCurrentUser)
+    }
+
+    static func load(home: URL) async throws -> HaasEngine {
         guard let speech = speechExecutable(home: home) else { throw HaasEngineError.speechNotInstalled }
-        guard let model = modelFile(home: home) else { throw HaasEngineError.modelNotDownloaded }
+        let version = await version(of: speech, home: home)
+        guard let version, version >= minimumSpeechVersion else { throw HaasEngineError.speechTooOld(version) }
+        let model = try modelFile(home: home)
         let engine = HaasEngine()
-        try await engine.start(speech: speech, model: model)
+        try await engine.start(speech: speech, model: model, home: home)
         return engine
     }
 
@@ -82,13 +95,47 @@ public final class HaasEngine: @unchecked Sendable {
         return candidates.first { FileManager.default.isExecutableFile(atPath: $0.path) }
     }
 
-    /// `speech pull` の置き場所から、モデルのファイルを探す
-    public static func modelFile(home: URL) -> URL? {
-        let models = home.appending(path: "Library/Caches/speech.cpp/models", directoryHint: .isDirectory)
-        guard let enumerator = FileManager.default.enumerator(at: models, includingPropertiesForKeys: nil) else {
-            return nil
+    /// `speech pull` の置き場所にある、評価で確かめたモデルのファイル。取得が途中で切れたものや空のものは大きさで見分ける
+    /// (中身の照合は 0.7GB を読むので、起動のたびにはしない。読めない中身なら worker が断る)
+    static func modelFile(home: URL) throws(HaasEngineError) -> URL {
+        let url = home.appending(path: modelPath)
+        guard let values = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]) else {
+            throw .modelNotDownloaded
         }
-        return enumerator.lazy.compactMap { $0 as? URL }.first { $0.lastPathComponent == modelFile }
+        guard values.isRegularFile == true, values.fileSize == modelSize else { throw .modelDamaged }
+        return url
+    }
+
+    /// `speech --version` で版を調べる(数十ミリ秒。読み込みのときに1回だけ)。失敗で終わったか、答えないか、読めなければ nil
+    static func version(of speech: URL, home: URL) async -> SpeechVersion? {
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = speech
+        process.arguments = ["--version"]
+        process.environment = environment(home: home)
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        let succeeded = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            process.terminationHandler = { continuation.resume(returning: $0.terminationReason == .exit && $0.terminationStatus == 0) }
+            do {
+                try process.run()
+                DispatchQueue.global().asyncAfter(deadline: .now() + versionTimeout) {
+                    if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+                }
+            } catch {
+                process.terminationHandler = nil
+                continuation.resume(returning: false)
+            }
+        }
+        // 1行だけの答えなので、終わってから読んでも pipe は詰まらない
+        guard succeeded else { return nil }
+        return SpeechVersion(versionOutput: String(decoding: output.fileHandleForReading.availableData, as: UTF8.self))
+    }
+
+    /// 本人の環境の変数は渡さない。更新の確認も切っておく
+    private static func environment(home: URL) -> [String: String] {
+        ["HOME": home.path, "SPEECH_NO_UPDATE_CHECK": "1"]
     }
 
     public var isRunning: Bool {
@@ -115,14 +162,10 @@ public final class HaasEngine: @unchecked Sendable {
         return Transcription(text: text, latencySeconds: (ContinuousClock.now - startedAt).seconds)
     }
 
-    private func start(speech: URL, model: URL) async throws {
+    private func start(speech: URL, model: URL, home: URL) async throws {
         process.executableURL = speech
         process.arguments = ["worker", model.path]
-        // 本人の環境の変数は渡さない。worker は更新の確認をしないが、念のため切っておく
-        process.environment = [
-            "HOME": FileManager.default.homeDirectoryForCurrentUser.path,
-            "SPEECH_NO_UPDATE_CHECK": "1"
-        ]
+        process.environment = Self.environment(home: home)
         process.standardInput = input
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
@@ -139,7 +182,7 @@ public final class HaasEngine: @unchecked Sendable {
         }
         // 終わる直前に書いた理由(fatal)を先に読めるよう、少し待つ。ふつうは標準出力の終わりで先に気づく
         process.terminationHandler = { [weak self] _ in
-            DispatchQueue.global().asyncAfter(deadline: .now() + 1) { self?.fail(with: .workerExited) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 1) { [weak self] in self?.fail(with: .workerExited) }
         }
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
             lock.withLock { starting = continuation }
@@ -212,7 +255,7 @@ public final class HaasEngine: @unchecked Sendable {
                 return starting
             }?.resume()
         case let .fatal(code, reason):
-            fail(with: code == "model_file" ? .modelNotReadable : .failedToStart(reason))
+            fail(with: code == "model_file" ? .modelDamaged : .failedToStart(reason))
         case let .end(id, text):
             take(id)?.resume(returning: text)
         case let .error(id?, reason):

@@ -16,6 +16,9 @@ SUPPORT="$HOME/Library/Application Support/Tsuzuri"
 MODELS="$HOME/Library/Caches/Tsuzuri/models"
 WHISPER_MODEL=large-v3-v20240930_626MB
 HAAS_MODEL=Haas-629M-ja-v1.5-Q8_0.gguf
+# speech pull haas-ja-v1.5 の置き場所と大きさ。HaasEngine.swift の modelPath・modelSize とそろえる
+HAAS_MODEL_PATH="$HOME/Library/Caches/speech.cpp/models/sakasegawa--Haas-ja-v1.5-GGUF/33e969d6609e7f511b2bdadbbe32630ce86ec68f179c9d8ee51639d07aea294b/$HAAS_MODEL"
+HAAS_MODEL_SIZE=683840800
 SPEECH_MIN=0.20.0  # HAAS_MODEL を読める最初の speech.cpp
 
 mode=checklist
@@ -97,13 +100,18 @@ if [[ $engine == haas ]]; then
     if [[ -x $candidate ]]; then speech_bin=$candidate; break; fi
   done
   speech_version=""
-  [[ -n $speech_bin ]] && speech_version=$(SPEECH_NO_UPDATE_CHECK=1 "$speech_bin" --version 2>/dev/null | sed -n 's/^speech\.cpp \([0-9][0-9.]*\).*/\1/p' | head -1)
+  # 失敗で終わったら、何を書いていても版とみなさない
+  if [[ -n $speech_bin ]] && version_output=$(SPEECH_NO_UPDATE_CHECK=1 "$speech_bin" --version 2>/dev/null); then
+    speech_version=$(print -r -- "$version_output" | sed -n '1s/^speech\.cpp \([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p')
+  fi
   if [[ -z $speech_bin ]]; then
     add haas-model missing 6 "Haas-ja is chosen, but speech.cpp is not installed"
   elif [[ -z $speech_version ]] || ! is-at-least "$SPEECH_MIN" "$speech_version"; then
     add haas-model outdated 6 "speech.cpp ${speech_version:-of an unknown version} cannot run Haas-ja-v1.5 ($SPEECH_MIN or later is needed)"
-  elif [[ -z $(find "$HOME/Library/Caches/speech.cpp/models" -name "$HAAS_MODEL" -print -quit 2>/dev/null) ]]; then
+  elif [[ ! -e $HAAS_MODEL_PATH ]]; then
     add haas-model missing 6 "Haas-ja is chosen, but $HAAS_MODEL is not downloaded"
+  elif [[ ! -f $HAAS_MODEL_PATH || $(stat -L -f %z "$HAAS_MODEL_PATH" 2>/dev/null) != "$HAAS_MODEL_SIZE" ]]; then
+    add haas-model missing 6 "$HAAS_MODEL is damaged (wrong size): remove it with 'speech rm haas-ja-v1.5', then pull it again"
   else
     add haas-model ok 6 "$HAAS_MODEL (speech.cpp $speech_version)"
   fi

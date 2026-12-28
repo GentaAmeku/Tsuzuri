@@ -35,30 +35,40 @@ check "旧版の localOnly=1 で認識を保存していない" ok WhisperKit lo
 check "旧版の localOnly=1 でも保存した Haas-ja を優先する" ok Haas-ja localOnly bool true localEngine string haas
 check "旧版の localOnly=0 は選び直す" missing "choose WhisperKit or Haas-ja" localOnly bool false
 
-# 引数: 説明・期待する節6の状態・speech の版・置いておくモデルのファイル名。使い捨ての HOME に見せかけの speech を置く
+# 引数: 説明・期待する節6の状態・詳細に含まれる語・speech が --version ですること・モデルの大きさ(空なら置かない)
+# 使い捨ての HOME に、見せかけの speech と穴あきのモデルを置く
+MODEL_DIR=Library/Caches/speech.cpp/models/sakasegawa--Haas-ja-v1.5-GGUF/33e969d6609e7f511b2bdadbbe32630ce86ec68f179c9d8ee51639d07aea294b
 check_haas() {
-  local name=$1 want=$2 version=$3 model=$4 got
-  local bin="$FAKE_HOME/.local/bin" models="$FAKE_HOME/Library/Caches/speech.cpp/models/test"
-  rm -rf "$bin" "$models"; mkdir -p "$bin" "$models"
-  print -l '#!/bin/sh' "echo 'speech.cpp $version, C API 4.9'" > "$bin/speech"
-  chmod +x "$bin/speech"
-  : > "$models/$model"
+  local name=$1 want=$2 want_detail=$3 version=$4 size=$5 got
+  rm -rf "$FAKE_HOME/.local" "$FAKE_HOME/Library"
+  mkdir -p "$FAKE_HOME/.local/bin" "$FAKE_HOME/$MODEL_DIR"
+  print -l '#!/bin/sh' "$version" > "$FAKE_HOME/.local/bin/speech"
+  chmod +x "$FAKE_HOME/.local/bin/speech"
+  [[ -n $size ]] && truncate -s "$size" "$FAKE_HOME/$MODEL_DIR/Haas-629M-ja-v1.5-Q8_0.gguf"
   defaults write "$TSUZURI_DEFAULTS_DOMAIN" localEngine -string haas
   got=$(HOME=$FAKE_HOME "$ROOT/scripts/doctor.sh" --json | python3 -c '
 import json, sys
-print(next(c for c in json.load(sys.stdin)["checks"] if c["id"] == "haas-model")["status"])')
-  if [[ $got == "$want" ]]; then
+c = next(c for c in json.load(sys.stdin)["checks"] if c["id"] == "haas-model")
+print(c["status"] + "|" + c["detail"])')
+  if [[ $got == "$want|"*"$want_detail"* ]]; then
     print "ok   $name"
   else
-    print "FAIL $name: got '$got', want '$want'"
+    print "FAIL $name: got '$got', want '$want|…$want_detail…'"
     (( failures++ ))
   fi
 }
 
-check_haas "前の版のまま(speech.cpp も v1.0 のモデルも古い)" outdated 0.10.1 Haas-616M-ja-v1.0-Q8_0.gguf
-check_haas "モデルだけ v1.5 にした" outdated 0.19.0 Haas-629M-ja-v1.5-Q8_0.gguf
-check_haas "speech.cpp だけ上げた" missing 0.20.3 Haas-616M-ja-v1.0-Q8_0.gguf
-check_haas "読める最初の版と v1.5" ok 0.20.0 Haas-629M-ja-v1.5-Q8_0.gguf
-check_haas "両方を上げた" ok 0.20.3 Haas-629M-ja-v1.5-Q8_0.gguf
+says() { print -r -- "echo 'speech.cpp $1, C API 4.9'" }
+FULL=683840800
+check_haas "前の版のまま(speech.cpp が古く、v1.5 のモデルも無い)" outdated 0.10.1 "$(says 0.10.1)" ""
+check_haas "0.9 は 0.20 より古い" outdated 0.9.4 "$(says 0.9.4)" $FULL
+check_haas "モデルだけ v1.5 にした" outdated 0.19.0 "$(says 0.19.0)" $FULL
+check_haas "版を読めない" outdated "unknown version" "echo unknown" $FULL
+check_haas "版を書いても失敗で終わった" outdated "unknown version" "$(says 0.20.3); exit 1" $FULL
+check_haas "speech.cpp だけ上げた" missing "not downloaded" "$(says 0.20.3)" ""
+check_haas "モデルが空" missing "speech rm" "$(says 0.20.3)" 0
+check_haas "モデルが途中まで" missing "speech rm" "$(says 0.20.3)" $(( FULL - 1 ))
+check_haas "読める最初の版と v1.5" ok 0.20.0 "$(says 0.20.0)" $FULL
+check_haas "両方を上げた" ok 0.20.3 "$(says 0.20.3)" $FULL
 
 (( failures == 0 ))

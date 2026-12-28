@@ -104,14 +104,23 @@ For WhisperKit and Apple's model, if the user agrees (leave out `--apple` for Wh
 swift run -c release tsuzuri-eval fetch-model --apple
 ```
 
-For Haas-ja, if the user agrees:
+For Haas-ja, if the user agrees, in this order:
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/nyosegawa/speech.cpp/v0.20.3/install.sh | sh -s -- --version 0.20.3
-~/.local/bin/speech pull haas-ja-v1.5
-```
+1. speech.cpp. Install it only if doctor's `haas-model` says speech.cpp is not installed or says `outdated`. If only the model is missing, keep the installed version and skip this step (it would replace even a newer version with 0.20.3).
 
-If the user had Haas-ja-v1.0, both speech.cpp and the model have to be upgraded (doctor says `outdated` or `missing`). The two lines above do both. The first replaces the earlier speech.cpp. The earlier model stays: once v1.5 writes text and the user agrees, remove it with `~/.local/bin/speech rm haas-ja-v1.0`.
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/nyosegawa/speech.cpp/v0.20.3/install.sh | sh -s -- --version 0.20.3
+   ```
+
+2. The model. If speech.cpp is installed elsewhere, use that `speech`.
+
+   ```bash
+   ~/.local/bin/speech pull haas-ja-v1.5
+   ```
+
+If doctor says the model is `damaged`, remove it with `~/.local/bin/speech rm haas-ja-v1.5` and run step 2 again (`pull` treats a damaged file as already fetched).
+
+If the user had Haas-ja-v1.0, follow the same order. The earlier model stays: once v1.5 writes text and the user agrees, remove it with `~/.local/bin/speech rm haas-ja-v1.0`.
 
 `~/.local/bin/speech pull` downloads into `~/Library/Caches/speech.cpp/models`. The downloads take a few minutes. Then restart the app so it loads the model: `pkill -x TsuzuriApp; sleep 1; open -a Tsuzuri`.
 

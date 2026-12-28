@@ -52,6 +52,8 @@ let package = Package(
             ],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
-        .testTarget(name: "TsuzuriCoreTests", dependencies: ["TsuzuriCore"])
+        .testTarget(name: "TsuzuriCoreTests", dependencies: ["TsuzuriCore"]),
+        // 見せかけの speech や読み込みで、起動の前の確かめと読み込み直しを試す
+        .testTarget(name: "TsuzuriAppTests", dependencies: ["TsuzuriApp", "TsuzuriCore", "TsuzuriEngines"])
     ]
 )
