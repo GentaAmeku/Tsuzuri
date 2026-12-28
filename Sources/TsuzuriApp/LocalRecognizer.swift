@@ -22,8 +22,12 @@ final class LocalRecognizer {
     /// 読み込みを始めるたびに増やす。切り替えたあとに終わった前の読み込みは、状態に書かない
     @ObservationIgnored private var generation = 0
 
-    init(choice: LocalEngineChoice) {
+    @ObservationIgnored private let load: @Sendable (LocalEngineChoice) async throws -> LoadedEngine
+
+    /// `load` の差し替えはテストだけ
+    init(choice: LocalEngineChoice, load: @escaping @Sendable (LocalEngineChoice) async throws -> LoadedEngine = LoadedEngine.load) {
         self.choice = choice
+        self.load = load
     }
 
     var isAvailable: Bool {
@@ -47,11 +51,12 @@ final class LocalRecognizer {
         generation += 1
         let current = generation
         let choice = choice
+        let load = load
         state = .loading
         loading = Task {
             do {
                 let engine = try await Task.detached(priority: .utility) {
-                    try await LoadedEngine.load(choice)
+                    try await load(choice)
                 }.value
                 if current == generation { state = .ready }
                 Self.logger.info("Mac 内の認識を読み込みました")
@@ -77,8 +82,10 @@ final class LocalRecognizer {
     /// 読み込めなかった(そのあと入れたのかもしれない)か、speech worker が終わっていたら、読み込み直す
     private func loadedEngine() async -> LoadedEngine? {
         prewarm()
-        if let engine = await loading?.value, engine.isRunning { return engine }
-        loading = nil
+        let waited = loading
+        if let engine = await waited?.value, engine.isRunning { return engine }
+        // 同じ失敗を待っていたほかの録音が、先に読み込み直していたら、それを待つ(2回起動しない)
+        if loading == waited { loading = nil }
         prewarm()
         return await loading?.value
     }
@@ -94,7 +101,7 @@ final class LocalRecognizer {
 }
 
 /// 読み込んだ Mac 内の認識
-nonisolated private enum LoadedEngine: Sendable {
+nonisolated enum LoadedEngine: Sendable {
     case whisperKit(WhisperKitEngine)
     case haas(HaasEngine)
 

@@ -94,4 +94,4 @@ Apple シリコンの Mac(macOS 26)、Xcode 26、Apple Development の証明書(
 
 ## ライセンス
 
-[MIT](LICENSE)。[WhisperKit](https://github.com/argmaxinc/WhisperKit)(MIT)・[KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts)(MIT)・[swift-argument-parser](https://github.com/apple/swift-argument-parser)(Apache 2.0)を使っている。任意で、別に入れた [speech.cpp](https://github.com/nyosegawa/speech.cpp)(MIT)と [Haas-ja-v1.0](https://huggingface.co/third-intelligence/Haas-ja-v1.0)(Apache 2.0)を呼び出せる。
+[MIT](LICENSE)。[WhisperKit](https://github.com/argmaxinc/WhisperKit)(MIT)・[KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts)(MIT)・[swift-argument-parser](https://github.com/apple/swift-argument-parser)(Apache 2.0)を使っている。任意で、別に入れた [speech.cpp](https://github.com/nyosegawa/speech.cpp)(MIT)と [Haas-ja-v1.5](https://huggingface.co/third-intelligence/Haas-ja-v1.5)(Apache 2.0)を呼び出せる。

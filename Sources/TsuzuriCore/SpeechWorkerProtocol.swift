@@ -7,8 +7,8 @@ public enum SpeechWorkerProtocol {
 
     public enum Message: Equatable, Sendable {
         case ready(protocolVersion: Int)
-        /// 起動できなかった
-        case fatal(String)
+        /// 起動できなかった。`code` は誤りの種類(`model_file` は、モデルのファイルを読めない)
+        case fatal(code: String?, String)
         case end(id: String, text: String)
         /// `id` の無いものは、どの要求にも結び付かない誤り
         case error(id: String?, String)
@@ -55,6 +55,7 @@ public enum SpeechWorkerProtocol {
 
     private struct RawMessage: Decodable {
         struct RawError: Decodable {
+            let code: String?
             let message: String?
         }
 
@@ -74,7 +75,7 @@ public enum SpeechWorkerProtocol {
         case "ready":
             return .ready(protocolVersion: raw.protocol ?? 0)
         case "fatal":
-            return .fatal(raw.error?.message ?? "理由は分かりません")
+            return .fatal(code: raw.error?.code, raw.error?.message ?? "理由は分かりません")
         case "end":
             guard let id = raw.id else { return .other }
             return .end(id: id, text: raw.text ?? "")

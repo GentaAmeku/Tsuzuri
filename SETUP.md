@@ -80,7 +80,7 @@ Ask the user which they want, and explain the difference:
 | --- | --- | --- |
 | Text pasted after you stop | About 2 s (longer for long recordings) | About 0.1 s |
 | Accuracy | Slightly better with English words in the sentence | Slightly better on Japanese kanji and kana |
-| Needs | The WhisperKit model (about 600 MB, section 6) | speech.cpp and the Haas-ja model (about 0.66 GB, section 6) |
+| Needs | The WhisperKit model (about 600 MB, section 6) | speech.cpp and the Haas-ja model (about 0.68 GB, section 6) |
 | Memory | About 0.15 GB | About 0.8 GB, all the time |
 
 The user can switch at any time from the menu (**認識**). Record the choice and restart the app so it reads it (`whisperkit` or `haas`):
@@ -95,7 +95,7 @@ pkill -x TsuzuriApp; sleep 1; open -a Tsuzuri
 doctor checks the model for the recognizer chosen in section 5, and Apple's Japanese speech model. Ask about them at once, with their sizes.
 
 - **WhisperKit** (Whisper large-v3, about 600 MB in `~/Library/Caches/Tsuzuri/models`): writes the text when WhisperKit is chosen. Required with WhisperKit.
-- **Haas-ja** (about 0.66 GB; runs in speech.cpp, installed separately under `~/.local`): writes the text when Haas-ja is chosen. Required with Haas-ja.
+- **Haas-ja** (Haas-ja-v1.5, about 0.68 GB; runs in speech.cpp 0.20.0 or later, installed separately under `~/.local`): writes the text when Haas-ja is chosen. Required with Haas-ja.
 - **Apple's Japanese speech model** (installed by macOS; its size is decided by the system): shows live captions while you talk. Optional.
 
 For WhisperKit and Apple's model, if the user agrees (leave out `--apple` for WhisperKit only; with Haas-ja, WhisperKit is not needed, so use `--apple-only` for Apple's model alone):
@@ -104,14 +104,25 @@ For WhisperKit and Apple's model, if the user agrees (leave out `--apple` for Wh
 swift run -c release tsuzuri-eval fetch-model --apple
 ```
 
-For Haas-ja, if the user agrees:
+For Haas-ja, if the user agrees, in this order:
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/nyosegawa/speech.cpp/main/install.sh | sh
-~/.local/bin/speech pull haas-ja-v1.0
-```
+1. speech.cpp. Install it only if doctor's `haas-model` says speech.cpp is not installed or says `outdated`. If only the model is missing, keep the installed version and skip this step (it would replace even a newer version with 0.20.3).
 
-`~/.local/bin/speech pull` downloads into `~/Library/Caches/speech.cpp/models`. The downloads take a few minutes. Then restart the app so it loads the model: `pkill -x TsuzuriApp; sleep 1; open -a Tsuzuri`.
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/nyosegawa/speech.cpp/v0.20.3/install.sh | sh -s -- --version 0.20.3
+   ```
+
+2. The model. In place of `~/.local/bin/speech`, use the `speech` path that doctor's `haas-model` shows (the app uses the same one). The app looks only in the default folder, so run it without `SPEECH_MODEL_DIR`.
+
+   ```bash
+   env -u SPEECH_MODEL_DIR ~/.local/bin/speech pull haas-ja-v1.5
+   ```
+
+If doctor says the model is `damaged`, remove it with `env -u SPEECH_MODEL_DIR ~/.local/bin/speech rm haas-ja-v1.5` and run step 2 again (`pull` treats a damaged file as already fetched).
+
+If the user had Haas-ja-v1.0, follow the same order. The earlier model stays: once v1.5 writes text and the user agrees, remove it with `env -u SPEECH_MODEL_DIR ~/.local/bin/speech rm haas-ja-v1.0`.
+
+Step 2 downloads into `~/Library/Caches/speech.cpp/models`. The downloads take a few minutes. Then restart the app so it loads the model: `pkill -x TsuzuriApp; sleep 1; open -a Tsuzuri`.
 
 If the user declines Apple's model, record it so doctor stops asking. The chosen recognizer's model cannot be declined (to avoid it, choose the other recognizer).
 
@@ -163,7 +174,7 @@ Then run doctor again. When it reports `ok`, tell the user what to try next: hol
 git pull
 ```
 
-Then run the setup again: `/tsuzuri-setup` in Claude Code, `$tsuzuri-setup` in Codex CLI, or ask other agents "Set this up by following SETUP.md." It starts with the checklist. Section 4 reports the app as `outdated` and rebuilds it; the other sections stay done.
+Then run the setup again: `/tsuzuri-setup` in Claude Code, `$tsuzuri-setup` in Codex CLI, or ask other agents "Set this up by following SETUP.md." It starts with the checklist. Section 4 reports the app as `outdated` and rebuilds it; the other sections stay done, unless the model or speech.cpp the app needs has changed (section 6 then says `outdated` or `missing`).
 
 If the user updates from a version older than 2026-12-10, their Soniox API key is still there. Tsuzuri no longer uses Soniox (recognition runs on the Mac only), so after confirming with the user, do both of these. Never print the key.
 
@@ -185,4 +196,4 @@ Apple's Japanese speech model belongs to macOS and stays.
 
 - **Nothing happens when pressing the right ⌘ key:** check section 7 again. If the key is set to fn in Settings > **キー**, the system setting **Keyboard > Press 🌐 key to** must be **Do Nothing**.
 - **The build fails with a signing error:** run `security find-identity -v -p codesigning` and check that an Apple Development identity is listed and valid (section 3).
-- **The menu says 「認識: …使えません」:** the chosen recognizer's model (WhisperKit), or speech.cpp and the Haas-ja model, is missing. Go through sections 5 and 6 again. The recording stays in the history, so once it is installed, **直前の録音を認識し直す** in the menu turns it into text.
+- **The menu says 「認識: …使えません」:** the chosen recognizer's model (WhisperKit), or speech.cpp and the Haas-ja model, is missing or too old. Go through sections 5 and 6 again. The recording stays in the history, so once it is installed, **直前の録音を認識し直す** in the menu turns it into text.

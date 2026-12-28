@@ -15,7 +15,11 @@ DOMAIN=${TSUZURI_DEFAULTS_DOMAIN:-work.ameku.Tsuzuri}  # 差し替えはテス�
 SUPPORT="$HOME/Library/Application Support/Tsuzuri"
 MODELS="$HOME/Library/Caches/Tsuzuri/models"
 WHISPER_MODEL=large-v3-v20240930_626MB
-HAAS_MODEL=Haas-616M-ja-v1.0-Q8_0.gguf
+HAAS_MODEL=Haas-629M-ja-v1.5-Q8_0.gguf
+# speech pull haas-ja-v1.5 の置き場所と大きさ。HaasEngine.swift の modelPath・modelSize とそろえる
+HAAS_MODEL_PATH="$HOME/Library/Caches/speech.cpp/models/sakasegawa--Haas-ja-v1.5-GGUF/33e969d6609e7f511b2bdadbbe32630ce86ec68f179c9d8ee51639d07aea294b/$HAAS_MODEL"
+HAAS_MODEL_SIZE=683840800
+SPEECH_MIN=0.20.0  # HAAS_MODEL を読める最初の speech.cpp
 
 mode=checklist
 lang=""
@@ -32,8 +36,33 @@ if [[ -z $lang ]]; then
   [[ $first == ja* ]] && lang=ja || lang=en
 fi
 
+autoload -Uz is-at-least
+zmodload zsh/datetime
 typeset -a ids statuses sections details
 add() { ids+=("$1"); statuses+=("$2"); sections+=("$3"); details+=("$4") }
+# speech の版を出す。失敗で終わったか、期限までに終わらなければ何も出さない。
+# macOS に timeout コマンドは無いので、終わりの印(exit)までを期限つきで読む。speech の子が標準出力を持ち続けても待たない
+SPEECH_TIMEOUT=${TSUZURI_SPEECH_TIMEOUT:-10}  # 差し替えはテストだけ
+speech_version_of() {
+  local line pid="" version="" code="" fd
+  local -F deadline=$(( EPOCHREALTIME + SPEECH_TIMEOUT ))
+  exec {fd}< <(
+    SPEECH_NO_UPDATE_CHECK=1 "$1" --version 2>/dev/null &
+    print "pid $!"
+    wait $!
+    print "\nexit $?"
+  )
+  while (( EPOCHREALTIME < deadline )) && read -r -t $(( deadline - EPOCHREALTIME )) -u $fd line; do
+    case $line in
+      "pid "<->) pid=${line#pid } ;;
+      "exit "<->) code=${line#exit }; break ;;
+      "speech.cpp "*) version=$(print -r -- "$line" | sed -n 's/^speech\.cpp \([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p') ;;
+    esac
+  done
+  exec {fd}<&-
+  if [[ -z $code && -n $pid ]]; then kill -KILL $pid 2>/dev/null; fi
+  [[ $code == 0 ]] && print -r -- "$version"
+}
 pref() { defaults read "$DOMAIN" "$1" 2>/dev/null }
 
 # 2. 前提: macOS 26 以上・Apple シリコン・Xcode(Swift 6.2 以上)
@@ -94,12 +123,20 @@ if [[ $engine == haas ]]; then
   for candidate in "$HOME/.local/bin/speech" /opt/homebrew/bin/speech /usr/local/bin/speech; do
     if [[ -x $candidate ]]; then speech_bin=$candidate; break; fi
   done
+  speech_version=""
+  [[ -n $speech_bin ]] && speech_version=$(speech_version_of "$speech_bin")
+  # アプリが使うのと同じ speech で、アプリが見る既定の置き場所に効かせる
+  speech_command="env -u SPEECH_MODEL_DIR '$speech_bin'"
   if [[ -z $speech_bin ]]; then
     add haas-model missing 6 "Haas-ja is chosen, but speech.cpp is not installed"
-  elif [[ -z $(find "$HOME/Library/Caches/speech.cpp/models" -name "$HAAS_MODEL" -print -quit 2>/dev/null) ]]; then
-    add haas-model missing 6 "Haas-ja is chosen, but its model is not downloaded"
+  elif [[ -z $speech_version ]] || ! is-at-least "$SPEECH_MIN" "$speech_version"; then
+    add haas-model outdated 6 "speech.cpp ${speech_version:-of an unknown version} cannot run Haas-ja-v1.5 ($SPEECH_MIN or later is needed)"
+  elif [[ ! -e $HAAS_MODEL_PATH ]]; then
+    add haas-model missing 6 "Haas-ja is chosen, but $HAAS_MODEL is not downloaded (run: $speech_command pull haas-ja-v1.5)"
+  elif [[ ! -f $HAAS_MODEL_PATH || $(stat -L -f %z "$HAAS_MODEL_PATH" 2>/dev/null) != "$HAAS_MODEL_SIZE" ]]; then
+    add haas-model missing 6 "$HAAS_MODEL is damaged (wrong size): run $speech_command rm haas-ja-v1.5, then $speech_command pull haas-ja-v1.5"
   else
-    add haas-model ok 6 "$HAAS_MODEL"
+    add haas-model ok 6 "$HAAS_MODEL (speech.cpp $speech_version)"
   fi
 else
   whisper_dir=$(find "$MODELS" -maxdepth 5 -type d -name "*$WHISPER_MODEL" -print -quit 2>/dev/null)

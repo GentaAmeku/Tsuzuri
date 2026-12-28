@@ -5,7 +5,7 @@
 - 副作用の無い処理は `TsuzuriCore` に置き、日本語の例でテストを付ける(swift-testing。テスト名は日本語)。OS や外部とのやり取りは `TsuzuriEngines`、評価の読み書きは `TsuzuriEvalKit`
 - 検証は `swift build` と `swift test`(doctor を触ったら `zsh scripts/test-doctor.sh` も)。`Tools/Qwen3Eval` は別のパッケージなので、触ったらそこで `swift build`
 - アプリの外部ライブラリは、Mac 内の認識の WhisperKit(段階2から)と KeyboardShortcuts(⌃⌥⌘V のため段階1から。登録画面は段階4)だけ。足すときは理由を設計書に書く
-- Mac 内の認識は WhisperKit(既定)と Haas-ja から選べる(2026-11-03)。Haas-ja はライブラリではなく、別に入れた speech.cpp の `speech worker` を別のプロセスとして呼ぶ。worker の仕様(protocol)が上がったら `SpeechWorkerProtocol` を直す
+- Mac 内の認識は WhisperKit(既定)と Haas-ja から選べる(2026-11-03)。Haas-ja はライブラリではなく、別に入れた speech.cpp の `speech worker` を別のプロセスとして呼ぶ。worker の仕様(protocol)が上がったら `SpeechWorkerProtocol` を直す。モデルは Haas-ja-v1.5(2026-12-28 に v1.0 から上げた。speech.cpp 0.20.0 以降が要る)。版を変えるときは `HaasEngine`・doctor・SETUP をそろえる
 - 認識は Mac の中だけで行い、音声と文字を外へ送らない(2026-12-10 に Soniox を廃止した。クラウドの認識を足すときは、先に設計書で本人の合意を取る)
 - 録音(`eval/recordings/`)は本人の声なので git に入れない。評価の文に取引先の名前を入れない
 - モデルの取得(WhisperKit・Qwen3-ASR・Haas-ja・Apple の認識)は数百MB〜数GB になる。ディスクの空きが少ないので、本人に確認してから行う。置き場所は `~/Library/Caches/Tsuzuri/models`(Haas-ja だけ speech.cpp の `~/Library/Caches/speech.cpp/models`)
