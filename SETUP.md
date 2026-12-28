@@ -112,17 +112,17 @@ For Haas-ja, if the user agrees, in this order:
    curl -fsSL https://raw.githubusercontent.com/nyosegawa/speech.cpp/v0.20.3/install.sh | sh -s -- --version 0.20.3
    ```
 
-2. The model. If speech.cpp is installed elsewhere, use that `speech`.
+2. The model. In place of `~/.local/bin/speech`, use the `speech` path that doctor's `haas-model` shows (the app uses the same one). The app looks only in the default folder, so run it without `SPEECH_MODEL_DIR`.
 
    ```bash
-   ~/.local/bin/speech pull haas-ja-v1.5
+   env -u SPEECH_MODEL_DIR ~/.local/bin/speech pull haas-ja-v1.5
    ```
 
-If doctor says the model is `damaged`, remove it with `~/.local/bin/speech rm haas-ja-v1.5` and run step 2 again (`pull` treats a damaged file as already fetched).
+If doctor says the model is `damaged`, remove it with `env -u SPEECH_MODEL_DIR ~/.local/bin/speech rm haas-ja-v1.5` and run step 2 again (`pull` treats a damaged file as already fetched).
 
-If the user had Haas-ja-v1.0, follow the same order. The earlier model stays: once v1.5 writes text and the user agrees, remove it with `~/.local/bin/speech rm haas-ja-v1.0`.
+If the user had Haas-ja-v1.0, follow the same order. The earlier model stays: once v1.5 writes text and the user agrees, remove it with `env -u SPEECH_MODEL_DIR ~/.local/bin/speech rm haas-ja-v1.0`.
 
-`~/.local/bin/speech pull` downloads into `~/Library/Caches/speech.cpp/models`. The downloads take a few minutes. Then restart the app so it loads the model: `pkill -x TsuzuriApp; sleep 1; open -a Tsuzuri`.
+Step 2 downloads into `~/Library/Caches/speech.cpp/models`. The downloads take a few minutes. Then restart the app so it loads the model: `pkill -x TsuzuriApp; sleep 1; open -a Tsuzuri`.
 
 If the user declines Apple's model, record it so doctor stops asking. The chosen recognizer's model cannot be declined (to avoid it, choose the other recognizer).
 

@@ -112,17 +112,17 @@ Haas-ja は、よいと言われたら次の順に入れる。
    curl -fsSL https://raw.githubusercontent.com/nyosegawa/speech.cpp/v0.20.3/install.sh | sh -s -- --version 0.20.3
    ```
 
-2. モデル。speech.cpp を別の場所に入れてあるなら、その `speech` を使う
+2. モデル。`~/.local/bin/speech` の所は、doctor の `haas-model` に出た `speech` の場所にする(アプリも同じものを使う)。アプリは既定の置き場所だけを見るので、`SPEECH_MODEL_DIR` を外して実行する
 
    ```bash
-   ~/.local/bin/speech pull haas-ja-v1.5
+   env -u SPEECH_MODEL_DIR ~/.local/bin/speech pull haas-ja-v1.5
    ```
 
-doctor がモデルを `damaged` と言ったら、`~/.local/bin/speech rm haas-ja-v1.5` で消してから手順2を流す(壊れたファイルが残っていると、`pull` は取得済みとみなす)。
+doctor がモデルを `damaged` と言ったら、`env -u SPEECH_MODEL_DIR ~/.local/bin/speech rm haas-ja-v1.5` で消してから手順2を流す(壊れたファイルが残っていると、`pull` は取得済みとみなす)。
 
-Haas-ja-v1.0 を使っていた場合も同じ順に進める。前のモデルは残るので、v1.5 で文字にできるのを確かめ、利用者がよいと言ったら `~/.local/bin/speech rm haas-ja-v1.0` で消す。
+Haas-ja-v1.0 を使っていた場合も同じ順に進める。前のモデルは残るので、v1.5 で文字にできるのを確かめ、利用者がよいと言ったら `env -u SPEECH_MODEL_DIR ~/.local/bin/speech rm haas-ja-v1.0` で消す。
 
-`~/.local/bin/speech pull` は `~/Library/Caches/speech.cpp/models` に取得する。数分かかる。終わったら、モデルを読み込むようアプリを起動し直す: `pkill -x TsuzuriApp; sleep 1; open -a Tsuzuri`
+手順2は `~/Library/Caches/speech.cpp/models` に取得する。数分かかる。終わったら、モデルを読み込むようアプリを起動し直す: `pkill -x TsuzuriApp; sleep 1; open -a Tsuzuri`
 
 Apple のモデルを断られたら残し、doctor が聞き直さないようにする。選んだ認識のモデルは断れない(断るなら、もう一方の認識を選び直す)。
 

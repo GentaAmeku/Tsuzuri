@@ -65,9 +65,13 @@ check_haas "0.9 は 0.20 より古い" outdated 0.9.4 "$(says 0.9.4)" $FULL
 check_haas "モデルだけ v1.5 にした" outdated 0.19.0 "$(says 0.19.0)" $FULL
 check_haas "版を読めない" outdated "unknown version" "echo unknown" $FULL
 check_haas "版を書いても失敗で終わった" outdated "unknown version" "$(says 0.20.3); exit 1" $FULL
-check_haas "speech.cpp だけ上げた" missing "not downloaded" "$(says 0.20.3)" ""
-check_haas "モデルが空" missing "speech rm" "$(says 0.20.3)" 0
-check_haas "モデルが途中まで" missing "speech rm" "$(says 0.20.3)" $(( FULL - 1 ))
+check_haas "speech の子が標準出力を持ち続けても待たない" ok 0.20.3 "sleep 20 & $(says 0.20.3)" $FULL
+started=$SECONDS
+TSUZURI_SPEECH_TIMEOUT=2 check_haas "speech が終わらない" outdated "unknown version" "$(says 0.20.3); exec sleep 60" $FULL
+if (( SECONDS - started > 30 )); then print "FAIL 期限で戻らない"; (( failures++ )); fi
+check_haas "speech.cpp だけ上げた" missing "env -u SPEECH_MODEL_DIR '$FAKE_HOME/.local/bin/speech' pull haas-ja-v1.5" "$(says 0.20.3)" ""
+check_haas "モデルが空" missing "env -u SPEECH_MODEL_DIR '$FAKE_HOME/.local/bin/speech' rm haas-ja-v1.5" "$(says 0.20.3)" 0
+check_haas "モデルが途中まで" missing "damaged" "$(says 0.20.3)" $(( FULL - 1 ))
 check_haas "読める最初の版と v1.5" ok 0.20.0 "$(says 0.20.0)" $FULL
 check_haas "両方を上げた" ok 0.20.3 "$(says 0.20.3)" $FULL
 

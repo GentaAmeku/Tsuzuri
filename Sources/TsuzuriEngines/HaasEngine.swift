@@ -5,8 +5,9 @@ public enum HaasEngineError: Error, Equatable, CustomStringConvertible {
     case speechNotInstalled
     /// 版が古いか、確かめられない(nil)
     case speechTooOld(SpeechVersion?)
-    case modelNotDownloaded
-    case modelDamaged
+    /// どちらも、直すのに使う `speech` の場所を持つ
+    case modelNotDownloaded(speech: URL)
+    case modelDamaged(speech: URL)
     case unsupportedProtocol(Int)
     case failedToStart(String)
     case workerExited
@@ -19,10 +20,10 @@ public enum HaasEngineError: Error, Equatable, CustomStringConvertible {
             "speech.cpp の speech が見つかりません(SETUP の節6のとおりに入れてください)"
         case let .speechTooOld(version):
             "\(version.map { "speech.cpp \($0) は古く" } ?? "speech.cpp の版を確かめられず")、Haas-ja-v1.5 を動かせません(\(HaasEngine.minimumSpeechVersion) 以降が要ります。SETUP の節6のとおりに上げてください)"
-        case .modelNotDownloaded:
-            "Haas-ja-v1.5 のモデルがありません(約0.68GB。speech pull haas-ja-v1.5 で取得します。SETUP の節6)"
-        case .modelDamaged:
-            "Haas-ja-v1.5 のモデルが壊れています(speech rm haas-ja-v1.5 で消してから、speech pull haas-ja-v1.5 で取り直してください)"
+        case let .modelNotDownloaded(speech):
+            "Haas-ja-v1.5 のモデルがありません(約0.68GB。ターミナルで \(HaasEngine.modelCommand("pull", speech: speech)) を実行して取得します。SETUP の節6)"
+        case let .modelDamaged(speech):
+            "Haas-ja-v1.5 のモデルが壊れています(ターミナルで \(HaasEngine.modelCommand("rm", speech: speech)) を実行して消してから、\(HaasEngine.modelCommand("pull", speech: speech)) で取り直してください)"
         case let .unsupportedProtocol(version):
             "この speech の worker(protocol \(version))には対応していません(protocol \(SpeechWorkerProtocol.version) の版を入れてください)"
         case let .failedToStart(reason):
@@ -79,7 +80,7 @@ public final class HaasEngine: @unchecked Sendable {
         guard let speech = speechExecutable(home: home) else { throw HaasEngineError.speechNotInstalled }
         let version = await version(of: speech, home: home)
         guard let version, version >= minimumSpeechVersion else { throw HaasEngineError.speechTooOld(version) }
-        let model = try modelFile(home: home)
+        let model = try modelFile(home: home, speech: speech)
         let engine = HaasEngine()
         try await engine.start(speech: speech, model: model, home: home)
         return engine
@@ -97,13 +98,18 @@ public final class HaasEngine: @unchecked Sendable {
 
     /// `speech pull` の置き場所にある、評価で確かめたモデルのファイル。取得が途中で切れたものや空のものは大きさで見分ける
     /// (中身の照合は 0.7GB を読むので、起動のたびにはしない。読めない中身なら worker が断る)
-    static func modelFile(home: URL) throws(HaasEngineError) -> URL {
+    static func modelFile(home: URL, speech: URL) throws(HaasEngineError) -> URL {
         let url = home.appending(path: modelPath)
         guard let values = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]) else {
-            throw .modelNotDownloaded
+            throw .modelNotDownloaded(speech: speech)
         }
-        guard values.isRegularFile == true, values.fileSize == modelSize else { throw .modelDamaged }
+        guard values.isRegularFile == true, values.fileSize == modelSize else { throw .modelDamaged(speech: speech) }
         return url
+    }
+
+    /// 案内に出すコマンド。アプリが使うのと同じ `speech` を呼び、アプリが見る既定の置き場所に効くよう `SPEECH_MODEL_DIR` を外す
+    static func modelCommand(_ subcommand: String, speech: URL) -> String {
+        "env -u SPEECH_MODEL_DIR '\(speech.path)' \(subcommand) haas-ja-v1.5"
     }
 
     /// `speech --version` で版を調べる(数十ミリ秒。読み込みのときに1回だけ)。失敗で終わったか、答えないか、読めなければ nil
@@ -128,9 +134,14 @@ public final class HaasEngine: @unchecked Sendable {
                 continuation.resume(returning: false)
             }
         }
-        // 1行だけの答えなので、終わってから読んでも pipe は詰まらない
         guard succeeded else { return nil }
-        return SpeechVersion(versionOutput: String(decoding: output.fileHandleForReading.availableData, as: UTF8.self))
+        // 1行だけの答えなので、終わってから読んでも pipe は詰まらない。
+        // 子のプロセスが標準出力を持ち続けていても待たないよう、今届いている分だけを読む
+        let descriptor = output.fileHandleForReading.fileDescriptor
+        _ = fcntl(descriptor, F_SETFL, O_NONBLOCK)
+        var bytes = [UInt8](repeating: 0, count: 256)
+        let count = read(descriptor, &bytes, bytes.count)
+        return SpeechVersion(versionOutput: String(decoding: bytes.prefix(max(0, count)), as: UTF8.self))
     }
 
     /// 本人の環境の変数は渡さない。更新の確認も切っておく
@@ -255,7 +266,7 @@ public final class HaasEngine: @unchecked Sendable {
                 return starting
             }?.resume()
         case let .fatal(code, reason):
-            fail(with: code == "model_file" ? .modelDamaged : .failedToStart(reason))
+            fail(with: code == "model_file" ? .modelDamaged(speech: process.executableURL ?? URL(filePath: "speech")) : .failedToStart(reason))
         case let .end(id, text):
             take(id)?.resume(returning: text)
         case let .error(id?, reason):

@@ -8,7 +8,6 @@ private struct FakeHome: ~Copyable {
     let url = FileManager.default.temporaryDirectory.appending(path: "haas-\(UUID().uuidString)", directoryHint: .isDirectory)
 
     init(version: String = "echo 'speech.cpp 0.20.3, C API 4.9'", modelSize: Int? = HaasEngine.modelSize) throws {
-        let speech = url.appending(path: ".local/bin/speech")
         try FileManager.default.createDirectory(at: speech.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("""
         #!/bin/sh
@@ -30,6 +29,8 @@ private struct FakeHome: ~Copyable {
         try handle.close()
     }
 
+    var speech: URL { url.appending(path: ".local/bin/speech") }
+
     deinit { try? FileManager.default.removeItem(at: url) }
 }
 
@@ -49,13 +50,14 @@ struct HaasEngineLoadTests {
     }
 
     @Test("モデルが無いのと、空や途中までのモデルを見分ける", arguments: [
-        (nil, HaasEngineError.modelNotDownloaded),
-        (0, .modelDamaged),
-        (HaasEngine.modelSize - 1, .modelDamaged)
+        (nil, false),
+        (0, true),
+        (HaasEngine.modelSize - 1, true)
     ])
-    func checksModel(size: Int?, expected: HaasEngineError) async throws {
+    func checksModel(size: Int?, damaged: Bool) async throws {
         let home = try FakeHome(modelSize: size)
         let url = home.url
+        let expected: HaasEngineError = damaged ? .modelDamaged(speech: home.speech) : .modelNotDownloaded(speech: home.speech)
         await #expect(throws: expected) { try await HaasEngine.load(home: url) }
     }
 
@@ -63,6 +65,27 @@ struct HaasEngineLoadTests {
     func unreadableModel() async throws {
         let home = try FakeHome(version: "echo 'speech.cpp 0.20.0, C API 4.9'")
         let url = home.url
-        await #expect(throws: HaasEngineError.modelDamaged) { try await HaasEngine.load(home: url) }
+        await #expect(throws: HaasEngineError.modelDamaged(speech: home.speech)) { try await HaasEngine.load(home: url) }
+    }
+
+    @Test("speech の子のプロセスが標準出力を持ち続けていても、版の確かめは待たずに戻る", arguments: [
+        ("sleep 20 & exit 0", nil),
+        ("sleep 20 & echo 'speech.cpp 0.20.3, C API 4.9'", SpeechVersion(0, 20, 3))
+    ])
+    func doesNotWaitForChildren(version: String, expected: SpeechVersion?) async throws {
+        let home = try FakeHome(version: version)
+        let startedAt = ContinuousClock.now
+        #expect(await HaasEngine.version(of: home.speech, home: home.url) == expected)
+        #expect(ContinuousClock.now - startedAt < .seconds(10))
+    }
+
+    @Test("取り直しの案内は、アプリが使う speech と既定の置き場所を指す")
+    func modelCommands() {
+        let speech = URL(filePath: "/opt/homebrew/bin/speech")
+        let pull = "env -u SPEECH_MODEL_DIR '/opt/homebrew/bin/speech' pull haas-ja-v1.5"
+        let remove = "env -u SPEECH_MODEL_DIR '/opt/homebrew/bin/speech' rm haas-ja-v1.5"
+        #expect(HaasEngineError.modelNotDownloaded(speech: speech).description.contains(pull))
+        #expect(HaasEngineError.modelDamaged(speech: speech).description.contains(pull))
+        #expect(HaasEngineError.modelDamaged(speech: speech).description.contains(remove))
     }
 }
